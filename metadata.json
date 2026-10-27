@@ -1,0 +1,6 @@
+{
+  "name": "Quantum Nexus",
+  "description": "13th Chamber LLC Quantum AI Foundation Model & MCP Quantum Communication Hub for quantum simulators, hardware links, circuits, and telemetry analysis.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
