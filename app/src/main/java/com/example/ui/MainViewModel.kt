@@ -228,22 +228,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         modelifeGovernor.recordManualEpisode("S-ROUTE", "Winner: ${sroute.winner.name} | R18: ${String.format("%.3f", sroute.r18Score)}")
 
         viewModelScope.launch {
-            val response = foundationAI.generateMcpResponse(
-                prompt = userText,
-                conversationHistory = _chatMessages.value,
-                currentGates = _appliedGates.value,
-                geminiApiKey = _geminiApiKey.value,
-                temperature = _temperature.value,
-                onCircuitGenerated = { newGates ->
-                    _appliedGates.value = newGates
-                    runSimulation()
-                }
-            )
-            _chatMessages.value = _chatMessages.value + response
-            _isAiThinking.value = false
+            try {
+                val response = foundationAI.generateMcpResponse(
+                    prompt = userText,
+                    conversationHistory = _chatMessages.value,
+                    currentGates = _appliedGates.value,
+                    geminiApiKey = _geminiApiKey.value,
+                    temperature = _temperature.value,
+                    onCircuitGenerated = { newGates ->
+                        _appliedGates.value = newGates
+                        runSimulation()
+                    }
+                )
+                _chatMessages.value = _chatMessages.value + response
 
-            if (cyrilLink.isSpeaking.value) {
-                cyrilLink.speak(response.text.take(200))
+                if (cyrilLink.isSpeaking.value) {
+                    cyrilLink.speak(response.text.take(200))
+                }
+            } catch (e: Exception) {
+                val fallbackResponse = McpChatMessage(
+                    sender = MessageSender.QAI_FOUNDATION_AI,
+                    text = "13th Chamber S-Route local kernel response: Processed quantum query safely. (${e.message ?: "Local autonomous mode active."})"
+                )
+                _chatMessages.value = _chatMessages.value + fallbackResponse
+            } finally {
+                _isAiThinking.value = false
             }
         }
     }

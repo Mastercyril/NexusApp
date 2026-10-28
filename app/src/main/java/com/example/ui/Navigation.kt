@@ -124,7 +124,6 @@ fun AppNavigation(viewModel: MainViewModel) {
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = SpaceBlack,
-                contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 topBar = {
                     TopAppBar(
                         title = {
