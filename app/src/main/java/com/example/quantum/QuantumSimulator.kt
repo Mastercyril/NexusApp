@@ -98,24 +98,28 @@ data class SimulationResult(
  * Simulates up to 5 qubits (32-dimensional complex Hilbert space).
  */
 class QuantumSimulator(val numQubits: Int = 4) {
-    private val dimension = 1 shl numQubits
 
     fun runCircuit(gates: List<AppliedGate>, shots: Int = 1024, noiseDamping: Double = 0.0): SimulationResult {
         val startTime = System.currentTimeMillis()
+        val effectiveQubits = maxOf(
+            numQubits,
+            gates.maxOfOrNull { maxOf(it.targetQubit, it.controlQubit ?: 0, it.controlQubit2 ?: 0) + 1 } ?: numQubits
+        ).coerceIn(2, 8)
+        val dim = 1 shl effectiveQubits
 
         // Initialize state vector |000...0> = 1.0, all other amplitudes = 0.0
-        var state = Array(dimension) { Complex.ZERO }
+        var state = Array(dim) { Complex.ZERO }
         state[0] = Complex.ONE
 
         // Apply gates sequentially
         for (gate in gates) {
-            state = applyGate(state, gate, numQubits)
+            state = applyGate(state, gate, effectiveQubits, dim)
         }
 
         // Apply optional noise / decoherence damping
         if (noiseDamping > 0.0) {
             val damp = (1.0 - (noiseDamping * 0.15)).coerceIn(0.5, 1.0)
-            state = Array(dimension) { i ->
+            state = Array(dim) { i ->
                 if (i == 0) state[i] * (1.0 / damp) else state[i] * damp
             }
         }
@@ -142,20 +146,20 @@ class QuantumSimulator(val numQubits: Int = 4) {
                     break
                 }
             }
-            val bitstring = sampledIndex.toString(2).padStart(numQubits, '0')
+            val bitstring = sampledIndex.toString(2).padStart(effectiveQubits, '0')
             measurementCounts[bitstring] = (measurementCounts[bitstring] ?: 0) + 1
         }
 
         // Compute per-qubit reduced Bloch coordinates
-        val blochCoords = (0 until numQubits).map { q ->
-            computeBlochSphere(normalizedState, q, numQubits)
+        val blochCoords = (0 until effectiveQubits).map { q ->
+            computeBlochSphere(normalizedState, q, effectiveQubits, dim)
         }
 
         val elapsed = System.currentTimeMillis() - startTime
         val fidelity = 0.998 - (gates.size * 0.0012) - (noiseDamping * 0.08)
 
         return SimulationResult(
-            numQubits = numQubits,
+            numQubits = effectiveQubits,
             stateVector = normalizedState,
             probabilities = probabilities,
             measurementCounts = measurementCounts,
@@ -166,15 +170,16 @@ class QuantumSimulator(val numQubits: Int = 4) {
         )
     }
 
-    private fun applyGate(state: Array<Complex>, gate: AppliedGate, numQubits: Int): Array<Complex> {
+    private fun applyGate(state: Array<Complex>, gate: AppliedGate, effectiveQubits: Int, dim: Int): Array<Complex> {
         val next = state.copyOf()
         val target = gate.targetQubit
-        val targetMask = 1 shl (numQubits - 1 - target)
+        if (target >= effectiveQubits) return next
+        val targetMask = 1 shl (effectiveQubits - 1 - target)
 
         when (gate.type) {
             GateType.H -> {
                 val inv2 = 1.0 / sqrt(2.0)
-                for (i in 0 until dimension) {
+                for (i in 0 until dim) {
                     if ((i and targetMask) == 0) {
                         val j = i or targetMask
                         val a = state[i]
@@ -185,7 +190,7 @@ class QuantumSimulator(val numQubits: Int = 4) {
                 }
             }
             GateType.X -> {
-                for (i in 0 until dimension) {
+                for (i in 0 until dim) {
                     if ((i and targetMask) == 0) {
                         val j = i or targetMask
                         next[i] = state[j]
@@ -194,7 +199,7 @@ class QuantumSimulator(val numQubits: Int = 4) {
                 }
             }
             GateType.Y -> {
-                for (i in 0 until dimension) {
+                for (i in 0 until dim) {
                     if ((i and targetMask) == 0) {
                         val j = i or targetMask
                         // Y = [0 -i; i 0]
@@ -204,14 +209,14 @@ class QuantumSimulator(val numQubits: Int = 4) {
                 }
             }
             GateType.Z -> {
-                for (i in 0 until dimension) {
+                for (i in 0 until dim) {
                     if ((i and targetMask) != 0) {
                         next[i] = Complex(-state[i].re, -state[i].im)
                     }
                 }
             }
             GateType.S -> {
-                for (i in 0 until dimension) {
+                for (i in 0 until dim) {
                     if ((i and targetMask) != 0) {
                         // S = [1 0; 0 i] -> multiply by i
                         next[i] = Complex(-state[i].im, state[i].re)
@@ -221,7 +226,7 @@ class QuantumSimulator(val numQubits: Int = 4) {
             GateType.T -> {
                 val cos45 = cos(Math.PI / 4.0)
                 val sin45 = sin(Math.PI / 4.0)
-                for (i in 0 until dimension) {
+                for (i in 0 until dim) {
                     if ((i and targetMask) != 0) {
                         // e^(i pi/4) = cos(pi/4) + i sin(pi/4)
                         val a = state[i]
@@ -233,7 +238,7 @@ class QuantumSimulator(val numQubits: Int = 4) {
                 val half = gate.angleTheta / 2.0
                 val c = cos(half)
                 val s = sin(half)
-                for (i in 0 until dimension) {
+                for (i in 0 until dim) {
                     if ((i and targetMask) == 0) {
                         val j = i or targetMask
                         val a = state[i]
@@ -248,7 +253,7 @@ class QuantumSimulator(val numQubits: Int = 4) {
                 val half = gate.angleTheta / 2.0
                 val c = cos(half)
                 val s = sin(half)
-                for (i in 0 until dimension) {
+                for (i in 0 until dim) {
                     if ((i and targetMask) == 0) {
                         val j = i or targetMask
                         val a = state[i]
@@ -262,7 +267,7 @@ class QuantumSimulator(val numQubits: Int = 4) {
                 val half = gate.angleTheta / 2.0
                 val c = cos(half)
                 val s = sin(half)
-                for (i in 0 until dimension) {
+                for (i in 0 until dim) {
                     val a = state[i]
                     if ((i and targetMask) == 0) {
                         // e^(-i θ/2)
@@ -275,8 +280,9 @@ class QuantumSimulator(val numQubits: Int = 4) {
             }
             GateType.CNOT -> {
                 val control = gate.controlQubit ?: return next
-                val ctrlMask = 1 shl (numQubits - 1 - control)
-                for (i in 0 until dimension) {
+                if (control >= effectiveQubits) return next
+                val ctrlMask = 1 shl (effectiveQubits - 1 - control)
+                for (i in 0 until dim) {
                     if ((i and ctrlMask) != 0 && (i and targetMask) == 0) {
                         val j = i or targetMask
                         next[i] = state[j]
@@ -286,8 +292,9 @@ class QuantumSimulator(val numQubits: Int = 4) {
             }
             GateType.CZ -> {
                 val control = gate.controlQubit ?: return next
-                val ctrlMask = 1 shl (numQubits - 1 - control)
-                for (i in 0 until dimension) {
+                if (control >= effectiveQubits) return next
+                val ctrlMask = 1 shl (effectiveQubits - 1 - control)
+                for (i in 0 until dim) {
                     if ((i and ctrlMask) != 0 && (i and targetMask) != 0) {
                         next[i] = Complex(-state[i].re, -state[i].im)
                     }
@@ -295,8 +302,9 @@ class QuantumSimulator(val numQubits: Int = 4) {
             }
             GateType.SWAP -> {
                 val q2 = gate.controlQubit ?: return next
-                val m2 = 1 shl (numQubits - 1 - q2)
-                for (i in 0 until dimension) {
+                if (q2 >= effectiveQubits) return next
+                val m2 = 1 shl (effectiveQubits - 1 - q2)
+                for (i in 0 until dim) {
                     val b1 = (i and targetMask) != 0
                     val b2 = (i and m2) != 0
                     if (b1 != b2 && b1) {
@@ -309,9 +317,10 @@ class QuantumSimulator(val numQubits: Int = 4) {
             GateType.TOFFOLI -> {
                 val c1 = gate.controlQubit ?: return next
                 val c2 = gate.controlQubit2 ?: return next
-                val m1 = 1 shl (numQubits - 1 - c1)
-                val m2 = 1 shl (numQubits - 1 - c2)
-                for (i in 0 until dimension) {
+                if (c1 >= effectiveQubits || c2 >= effectiveQubits) return next
+                val m1 = 1 shl (effectiveQubits - 1 - c1)
+                val m2 = 1 shl (effectiveQubits - 1 - c2)
+                for (i in 0 until dim) {
                     if ((i and m1) != 0 && (i and m2) != 0 && (i and targetMask) == 0) {
                         val j = i or targetMask
                         next[i] = state[j]
@@ -326,13 +335,13 @@ class QuantumSimulator(val numQubits: Int = 4) {
         return next
     }
 
-    private fun computeBlochSphere(state: List<Complex>, targetQubit: Int, numQubits: Int): BlochCoordinates {
-        val targetMask = 1 shl (numQubits - 1 - targetQubit)
+    private fun computeBlochSphere(state: List<Complex>, targetQubit: Int, effectiveQubits: Int, dim: Int): BlochCoordinates {
+        val targetMask = 1 shl (effectiveQubits - 1 - targetQubit)
         var p0 = 0.0
         var p1 = 0.0
         var offDiag = Complex.ZERO
 
-        for (i in 0 until dimension) {
+        for (i in 0 until dim) {
             val magSq = state[i].magnitudeSquared()
             if ((i and targetMask) == 0) {
                 p0 += magSq

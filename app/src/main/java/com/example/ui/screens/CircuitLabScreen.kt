@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.quantum.AppliedGate
+import com.example.quantum.ChamberProprietaryStack
 import com.example.quantum.GateType
 import com.example.quantum.Transpiler
 import com.example.ui.MainViewModel
@@ -121,12 +122,35 @@ fun CircuitLabScreen(viewModel: MainViewModel) {
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                    Text("Presets:", fontSize = 11.sp, color = TextMuted)
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "13TH CHAMBER PROPRIETARY PRESETS",
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        color = QuantumIndigo
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(listOf("bell" to "Bell State (|Φ+⟩)", "ghz" to "GHZ (3-Qubit)", "qft" to "Quantum Fourier", "superposition" to "Uniform Superposition")) { (key, label) ->
+                        items(
+                            listOf(
+                                "codex_phase5" to "Universal Codex Phase 5 (8Q)",
+                                "torino_348x" to "Torino 348x Error Suppression (Job d5087)",
+                                "torino_481x" to "Torino 481x Speedup (Job d529j)",
+                                "aspirin" to "Aspirin-COX2 Binding (Job d529r)",
+                                "benzene" to "Benzene C6H6 π-Rings (5Q)",
+                                "qels_multi" to "QELS Multi-Equation Link (6Q)",
+                                "linked_qsam" to "Linked QSAM Bell-CHSH",
+                                "simon_dcp" to "Simon DCP Pi-Codex (6Q)",
+                                "miner_planner" to "F2Pool Quantum Miner Planner",
+                                "loop_emulator" to "Fermi-4 Loop Emulator (Knot+Bus)",
+                                "bell" to "Bell State (|Φ+⟩)",
+                                "ghz" to "GHZ (3-Qubit)",
+                                "qft" to "Quantum Fourier",
+                                "superposition" to "Uniform Superposition"
+                            )
+                        ) { (key, label) ->
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
@@ -136,7 +160,7 @@ fun CircuitLabScreen(viewModel: MainViewModel) {
                                     .padding(horizontal = 10.dp, vertical = 6.dp)
                                     .testTag("preset_$key")
                             ) {
-                                Text(label, fontSize = 11.sp, color = TextPrimary)
+                                Text(label, fontSize = 11.sp, color = if (key.startsWith("torino") || key.startsWith("codex")) QuantumCyan else TextPrimary)
                             }
                         }
                     }
@@ -144,8 +168,117 @@ fun CircuitLabScreen(viewModel: MainViewModel) {
             }
         }
 
+        // Pi-Codex 1–9 Quantum Binary & Angle Generator Card
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth().testTag("picodex_1to9_card"),
+                colors = CardDefaults.cardColors(containerColor = PanelDark),
+                border = androidx.compose.foundation.BorderStroke(1.dp, PanelBorder),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                var selectedDigit by remember { mutableStateOf(1) }
+                val weight = remember(selectedDigit) { ChamberProprietaryStack.digitWeight(selectedDigit) }
+                val bits = remember(selectedDigit) { ChamberProprietaryStack.digitToBits(selectedDigit) }
+                val angles = remember(selectedDigit) { ChamberProprietaryStack.codexAnglesForDigit(selectedDigit) }
+
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "PI-CODEX 1–9 → QUANTUM BINARY",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = QuantumCyan
+                        )
+                        Text(
+                            text = "π·φ = ${String.format("%.4f", ChamberProprietaryStack.PI_CODEX)}",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            color = QuantumIndigo
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text("Select Codex Digit (1..9):", fontSize = 10.sp, color = TextMuted)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        (1..9).forEach { d ->
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (selectedDigit == d) QuantumCyan else ChipBackground)
+                                    .border(1.dp, if (selectedDigit == d) QuantumCyan else PanelBorder, RoundedCornerShape(6.dp))
+                                    .clickable { selectedDigit = d },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "$d",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selectedDigit == d) SpaceBlack else TextPrimary,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(ChipBackground)
+                            .padding(10.dp)
+                    ) {
+                        Column {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Digit $selectedDigit Binary: |$bits⟩", fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = QuantumCyan, fontWeight = FontWeight.Bold)
+                                Text("Codex Weight: ${String.format("%.6f", weight)}", fontFamily = FontFamily.Monospace, fontSize = 10.sp, color = TextMuted)
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                "θ angles: [${angles.joinToString(", ") { String.format("%.4f", it) }}] rad",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp,
+                                color = TextPrimary
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Button(
+                        onClick = {
+                            val gates = ChamberProprietaryStack.buildPiCodexDigitCircuit(listOf(selectedDigit))
+                            gates.forEach { viewModel.addGate(it) }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = QuantumIndigo),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth().testTag("btn_load_picodex_digit")
+                    ) {
+                        Text("Inject Digit $selectedDigit QSAM Circuit (4 Wires)", fontSize = 11.sp, color = TextPrimary, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
         // Active Applied Gates on Qubit Wires
         item {
+            val totalWires = maxOf(4, (simulationResult?.numQubits ?: 4), (appliedGates.maxOfOrNull { maxOf(it.targetQubit, it.controlQubit ?: 0, it.controlQubit2 ?: 0) + 1 } ?: 4)).coerceIn(4, 8)
+
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = PanelDark),
@@ -154,7 +287,7 @@ fun CircuitLabScreen(viewModel: MainViewModel) {
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text = "REGISTER WIRES (4 QUBITS)",
+                        text = "REGISTER WIRES ($totalWires QUBITS)",
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
                         color = TextMuted,
@@ -162,7 +295,7 @@ fun CircuitLabScreen(viewModel: MainViewModel) {
                     )
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    (0..3).forEach { qubitIdx ->
+                    (0 until totalWires).forEach { qubitIdx ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -210,6 +343,8 @@ fun CircuitLabScreen(viewModel: MainViewModel) {
 
         // Gate Insertion Palette
         item {
+            val totalWires = maxOf(4, (simulationResult?.numQubits ?: 4), (appliedGates.maxOfOrNull { maxOf(it.targetQubit, it.controlQubit ?: 0, it.controlQubit2 ?: 0) + 1 } ?: 4)).coerceIn(4, 8)
+
             Card(
                 modifier = Modifier.fillMaxWidth().testTag("gate_palette_card"),
                 colors = CardDefaults.cardColors(containerColor = PanelDark),
@@ -234,7 +369,7 @@ fun CircuitLabScreen(viewModel: MainViewModel) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Target Qubit:", fontSize = 11.sp, color = TextMuted)
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                (0..3).forEach { q ->
+                                (0 until totalWires).forEach { q ->
                                     Box(
                                         modifier = Modifier
                                             .size(28.dp)
@@ -252,7 +387,7 @@ fun CircuitLabScreen(viewModel: MainViewModel) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Control Qubit:", fontSize = 11.sp, color = TextMuted)
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                (0..3).forEach { q ->
+                                (0 until totalWires).forEach { q ->
                                     Box(
                                         modifier = Modifier
                                             .size(28.dp)
@@ -420,12 +555,15 @@ fun CircuitLabScreen(viewModel: MainViewModel) {
                             color = QuantumCyan
                         )
 
+                        val totalWires = maxOf(4, (simulationResult?.numQubits ?: 4), (appliedGates.maxOfOrNull { maxOf(it.targetQubit, it.controlQubit ?: 0, it.controlQubit2 ?: 0) + 1 } ?: 4)).coerceIn(4, 8)
+
                         IconButton(
                             onClick = {
                                 val code = when (transpilerTab) {
-                                    0 -> Transpiler.toOpenQasm(appliedGates, 4)
-                                    1 -> Transpiler.toQiskit(appliedGates, 4)
-                                    2 -> Transpiler.toCirqGoogleWillow(appliedGates, 4)
+                                    0 -> Transpiler.toOpenQasm(appliedGates, totalWires)
+                                    1 -> Transpiler.toQiskit(appliedGates, totalWires)
+                                    2 -> Transpiler.toCirqGoogleWillow(appliedGates, totalWires)
+                                    3 -> Transpiler.toQSAM(appliedGates, totalWires)
                                     else -> Transpiler.toQTokenStream(appliedGates)
                                 }
                                 clipboardManager.setText(AnnotatedString(code))
@@ -453,15 +591,18 @@ fun CircuitLabScreen(viewModel: MainViewModel) {
                         Tab(selected = transpilerTab == 0, onClick = { transpilerTab = 0 }, text = { Text("OpenQASM", fontSize = 10.sp) })
                         Tab(selected = transpilerTab == 1, onClick = { transpilerTab = 1 }, text = { Text("Qiskit (Py)", fontSize = 10.sp) })
                         Tab(selected = transpilerTab == 2, onClick = { transpilerTab = 2 }, text = { Text("Google Willow", fontSize = 10.sp) })
-                        Tab(selected = transpilerTab == 3, onClick = { transpilerTab = 3 }, text = { Text("Q-Token", fontSize = 10.sp) })
+                        Tab(selected = transpilerTab == 3, onClick = { transpilerTab = 3 }, text = { Text("QSAM 1.0", fontSize = 10.sp) })
+                        Tab(selected = transpilerTab == 4, onClick = { transpilerTab = 4 }, text = { Text("Q-Token", fontSize = 10.sp) })
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
 
+                    val totalWires = maxOf(4, (simulationResult?.numQubits ?: 4), (appliedGates.maxOfOrNull { maxOf(it.targetQubit, it.controlQubit ?: 0, it.controlQubit2 ?: 0) + 1 } ?: 4)).coerceIn(4, 8)
                     val codeText = when (transpilerTab) {
-                        0 -> Transpiler.toOpenQasm(appliedGates, 4)
-                        1 -> Transpiler.toQiskit(appliedGates, 4)
-                        2 -> Transpiler.toCirqGoogleWillow(appliedGates, 4)
+                        0 -> Transpiler.toOpenQasm(appliedGates, totalWires)
+                        1 -> Transpiler.toQiskit(appliedGates, totalWires)
+                        2 -> Transpiler.toCirqGoogleWillow(appliedGates, totalWires)
+                        3 -> Transpiler.toQSAM(appliedGates, totalWires)
                         else -> Transpiler.toQTokenStream(appliedGates)
                     }
 

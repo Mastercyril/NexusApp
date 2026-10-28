@@ -29,6 +29,8 @@ import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -67,6 +69,11 @@ fun McpChatScreen(viewModel: MainViewModel) {
     val isListening by viewModel.cyrilLink.isListening.collectAsState()
     val audioAmps by viewModel.cyrilLink.audioWaveAmplitudes.collectAsState()
 
+    val activeProfile by viewModel.activeProfile.collectAsState()
+    val userMemories by viewModel.activeUserMemories.collectAsState()
+    val allProfiles by viewModel.allProfiles.collectAsState()
+    var showUserPickerMenu by remember { mutableStateOf(false) }
+
     var inputText by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
 
@@ -77,12 +84,13 @@ fun McpChatScreen(viewModel: MainViewModel) {
     }
 
     val quickPrompts = listOf(
-        "Build a Bell state circuit",
+        "Explain 13th Chamber QSAM, ESCORT, SCORE, ARQQ and QEL",
+        "What do you remember from my long-term memory?",
+        "Compile QSAM circuit for 4-qubit GHZ state",
+        "Remember that my target backend is IBM Brisbane",
         "Transpile circuit to Qiskit and QASM",
         "Run VQE ground state on H2 molecule",
-        "Optimize stock portfolio using QAOA",
-        "Audit IBM Brisbane & Google Willow telemetry",
-        "Entangle all 4 qubits in GHZ state"
+        "Optimize stock portfolio using QAOA"
     )
 
     Column(
@@ -92,7 +100,7 @@ fun McpChatScreen(viewModel: MainViewModel) {
             .imePadding()
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
-        // Chat Header Banner
+        // Chat Header Banner with User Profile & Memory indicator
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -103,7 +111,7 @@ fun McpChatScreen(viewModel: MainViewModel) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "13TH CHAMBER MCP FOUNDATION AI",
                     fontFamily = FontFamily.Monospace,
@@ -112,13 +120,72 @@ fun McpChatScreen(viewModel: MainViewModel) {
                     color = QuantumCyan
                 )
                 Text(
-                    text = "Autonomous tool calling · Local QAI2 v18 weights · Zero cloud proxy",
-                    fontSize = 10.sp,
+                    text = "QSAM · ESCORT · SCORE · ARQQ · QEL · QTOKENS · QLINK",
+                    fontSize = 9.sp,
                     color = TextMuted
                 )
             }
 
+            // User Memory Pill / Switcher
+            Box {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(ChipBackground)
+                        .border(1.dp, QuantumCyan.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                        .clickable { showUserPickerMenu = true }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val initial = activeProfile?.displayName?.take(1)?.uppercase() ?: "U"
+                    Box(
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clip(CircleShape)
+                            .background(QuantumCyan),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(initial, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SpaceBlack)
+                    }
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = (activeProfile?.displayName?.take(12) ?: "User") + " (${userMemories.size})",
+                        fontSize = 10.sp,
+                        color = TextPrimary
+                    )
+                }
+
+                DropdownMenu(
+                    expanded = showUserPickerMenu,
+                    onDismissRequest = { showUserPickerMenu = false },
+                    modifier = Modifier.background(PanelDark).border(1.dp, PanelBorder)
+                ) {
+                    Text(
+                        "Switch User Memory Bank",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = QuantumCyan,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                    allProfiles.forEach { profile ->
+                        DropdownMenuItem(
+                            text = {
+                                Column {
+                                    Text(profile.displayName, fontSize = 11.sp, color = TextPrimary)
+                                    Text(profile.roleOrTitle, fontSize = 9.sp, color = TextMuted)
+                                }
+                            },
+                            onClick = {
+                                viewModel.switchUserProfile(profile.userId)
+                                showUserPickerMenu = false
+                            }
+                        )
+                    }
+                }
+            }
+
             if (isListening) {
+                Spacer(modifier = Modifier.width(8.dp))
                 QuantumWaveform(amplitudes = audioAmps, isActive = true)
             }
         }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,10 +61,10 @@ fun StateVectorBars(
                 Text(
                     text = "|$bits⟩",
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = QuantumCyan,
-                    modifier = Modifier.width(52.dp)
+                    modifier = Modifier.widthIn(min = 52.dp, max = 86.dp)
                 )
 
                 Box(

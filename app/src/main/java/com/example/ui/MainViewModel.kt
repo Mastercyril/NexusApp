@@ -20,14 +20,21 @@ import com.example.mcp.McpServerLink
 import com.example.mcp.McpSkill
 import com.example.mcp.McpToolDefinition
 import com.example.mcp.MessageSender
+import com.example.memory.LongTermMemoryEntity
+import com.example.memory.MemoryCategory
+import com.example.memory.UserMemoryRepository
+import com.example.memory.UserProfileEntity
 import com.example.modelife.CyrilLinkManager
 import com.example.modelife.ModelifeGovernor
 import com.example.modelife.ModelifeState
 import com.example.quantum.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
@@ -35,7 +42,8 @@ import kotlinx.coroutines.launch
  */
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
-    // Core engines
+    // Core engines & persistence
+    val userMemoryRepo = UserMemoryRepository.getInstance(application.applicationContext)
     val quantumSimulator = QuantumSimulator(numQubits = 4)
     val hardwareBridge = QuantumHardwareBridge()
     val mcpEngine = McpEngine(quantumSimulator, hardwareBridge)
@@ -43,6 +51,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val modelifeGovernor = ModelifeGovernor(viewModelScope)
     val cyrilLink = CyrilLinkManager(application.applicationContext)
     val evolutionEngine = EvolutionEngine(application.applicationContext, mcpEngine, modelifeGovernor)
+
+    // User Profile & Long-Term Memory Flows
+    val allProfiles: StateFlow<List<UserProfileEntity>> = userMemoryRepo.allProfiles
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val activeProfile: StateFlow<UserProfileEntity?> = userMemoryRepo.activeProfile
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val _memorySearchQuery = MutableStateFlow("")
+    val memorySearchQuery: StateFlow<String> = _memorySearchQuery.asStateFlow()
+
+    private val _activeUserMemories = MutableStateFlow<List<LongTermMemoryEntity>>(emptyList())
+    val activeUserMemories: StateFlow<List<LongTermMemoryEntity>> = _activeUserMemories.asStateFlow()
 
     // Quantum Circuit & Simulation State
     private val _appliedGates = MutableStateFlow<List<AppliedGate>>(defaultBellStateCircuit())
@@ -71,7 +92,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _shotCount = MutableStateFlow(1024)
     val shotCount: StateFlow<Int> = _shotCount.asStateFlow()
 
-    private val _ibmToken = MutableStateFlow(runCatching { BuildConfig.IBM_QUANTUM_TOKEN }.getOrDefault(""))
+    private val _ibmToken = MutableStateFlow(
+        runCatching { BuildConfig.IBM_QUANTUM_TOKEN }.getOrDefault("").ifBlank { "Fr113JYkj0hT2yqwYjE2f1YJRPhQgjyvS3OiTdJ2ubn3" }
+    )
     val ibmToken: StateFlow<String> = _ibmToken.asStateFlow()
 
     private val _geminiApiKey = MutableStateFlow(runCatching { BuildConfig.GEMINI_API_KEY }.getOrDefault(""))
@@ -110,6 +133,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         runSimulation()
         loadHardwareBackends()
+        observeActiveUserMemories()
+    }
+
+    private fun observeActiveUserMemories() {
+        viewModelScope.launch {
+            activeProfile.collect { user ->
+                if (user != null) {
+                    userMemoryRepo.getMemoriesForUser(user.userId).collect { list ->
+                        val q = _memorySearchQuery.value.trim().lowercase()
+                        _activeUserMemories.value = if (q.isBlank()) list else {
+                            list.filter {
+                                it.title.lowercase().contains(q) ||
+                                it.content.lowercase().contains(q) ||
+                                it.tags.lowercase().contains(q) ||
+                                it.category.lowercase().contains(q)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     fun setTemperature(t: Double) {
@@ -184,6 +228,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setPresetCircuit(preset: String) {
         _appliedGates.value = when (preset) {
+            "codex_phase5" -> ChamberProprietaryStack.buildUniversalCodexPhase5Circuit()
+            "linked_qsam" -> ChamberProprietaryStack.buildLinkedQsamCircuit()
+            "qels_multi" -> ChamberProprietaryStack.buildQelsMultiEquationCircuit()
+            "simon_dcp" -> ChamberProprietaryStack.buildSimonDcpCircuit()
+            "benzene" -> ChamberProprietaryStack.buildBenzenePiElectronCircuit()
+            "aspirin" -> ChamberProprietaryStack.buildAspirinCox2BindingCircuit()
+            "torino_348x" -> ChamberProprietaryStack.buildTorino348xBenchmarkCircuit()
+            "torino_481x" -> ChamberProprietaryStack.buildTorino481xBenchmarkCircuit()
+            "miner_planner" -> ChamberProprietaryStack.buildQuantumMinerPlannerCircuit()
+            "loop_emulator" -> ChamberProprietaryStack.buildLoopEmulatorCircuit()
+            "bell_chsh" -> ChamberProprietaryStack.buildBellChshCircuit()
             "bell" -> defaultBellStateCircuit()
             "ghz" -> listOf(
                 AppliedGate("g1", GateType.H, targetQubit = 0),
@@ -229,12 +284,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             try {
+                val currentUserId = activeProfile.value?.userId ?: "user_lead_joseph"
+
+                // 1. Check for auto-extracted facts/preferences in the user prompt
+                userMemoryRepo.autoExtractMemoryFromPrompt(userText, currentUserId)
+
+                // 2. Query relevant user long-term memories matching this prompt
+                val relevantMemories = userMemoryRepo.queryRelevantMemories(currentUserId, userText, 3)
+
                 val response = foundationAI.generateMcpResponse(
                     prompt = userText,
                     conversationHistory = _chatMessages.value,
                     currentGates = _appliedGates.value,
                     geminiApiKey = _geminiApiKey.value,
                     temperature = _temperature.value,
+                    userMemories = relevantMemories,
+                    activeUserProfile = activeProfile.value,
                     onCircuitGenerated = { newGates ->
                         _appliedGates.value = newGates
                         runSimulation()
@@ -254,6 +319,90 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } finally {
                 _isAiThinking.value = false
             }
+        }
+    }
+
+    // --- MULTI-USER LONG-TERM MEMORY ACTIONS ---
+
+    fun switchUserProfile(userId: String) {
+        viewModelScope.launch {
+            userMemoryRepo.switchActiveUser(userId)
+            modelifeGovernor.recordManualEpisode("PROFILE-SWITCH", "Switched active user profile to $userId")
+        }
+    }
+
+    fun createUserProfile(name: String, role: String, avatarColorHex: String, preferredBackend: String) {
+        viewModelScope.launch {
+            val newProfile = userMemoryRepo.createProfile(name, role, avatarColorHex, preferredBackend)
+            userMemoryRepo.switchActiveUser(newProfile.userId)
+            modelifeGovernor.recordManualEpisode("PROFILE-CREATE", "Created profile '${newProfile.displayName}'")
+        }
+    }
+
+    fun deleteUserProfile(userId: String) {
+        viewModelScope.launch {
+            userMemoryRepo.deleteProfile(userId)
+            modelifeGovernor.recordManualEpisode("PROFILE-DELETE", "Deleted user profile $userId")
+        }
+    }
+
+    fun addUserMemory(category: MemoryCategory, title: String, content: String, tags: String) {
+        viewModelScope.launch {
+            val userId = activeProfile.value?.userId ?: "user_lead_joseph"
+            userMemoryRepo.storeMemory(
+                userId = userId,
+                category = category,
+                title = title,
+                content = content,
+                tags = tags,
+                source = "USER_DIRECT"
+            )
+            modelifeGovernor.recordManualEpisode("MEMORY-STORE", "Stored memory '$title' under ${category.name}")
+        }
+    }
+
+    fun deleteUserMemory(memoryId: String) {
+        viewModelScope.launch {
+            userMemoryRepo.deleteMemory(memoryId)
+            modelifeGovernor.recordManualEpisode("MEMORY-DELETE", "Deleted memory $memoryId")
+        }
+    }
+
+    fun setMemorySearchQuery(query: String) {
+        _memorySearchQuery.value = query
+        val user = activeProfile.value
+        if (user != null) {
+            viewModelScope.launch {
+                userMemoryRepo.getMemoriesForUser(user.userId).collect { list ->
+                    val q = query.trim().lowercase()
+                    _activeUserMemories.value = if (q.isBlank()) list else {
+                        list.filter {
+                            it.title.lowercase().contains(q) ||
+                            it.content.lowercase().contains(q) ||
+                            it.tags.lowercase().contains(q) ||
+                            it.category.lowercase().contains(q)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun synthesizeMemoryFromChat() {
+        val lastUser = _chatMessages.value.filter { it.sender == MessageSender.USER }.lastOrNull() ?: return
+        val lastAi = _chatMessages.value.filter { it.sender == MessageSender.QAI_FOUNDATION_AI }.lastOrNull()
+        val userId = activeProfile.value?.userId ?: "user_lead_joseph"
+
+        viewModelScope.launch {
+            userMemoryRepo.storeMemory(
+                userId = userId,
+                category = MemoryCategory.EPISODIC_SUMMARY,
+                title = "Session: " + lastUser.text.take(35),
+                content = "User asked: '${lastUser.text.take(120)}'. AI solved with S-Route: '${lastAi?.text?.take(160) ?: "Completed"}'",
+                tags = "chat, episodic, sroute",
+                qasScore = lastAi?.qasScore ?: 0.95,
+                source = "AI_EXTRACTED"
+            )
         }
     }
 

@@ -25,6 +25,8 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.NetworkCheck
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -59,7 +61,8 @@ fun CommandCenterScreen(
     viewModel: MainViewModel,
     onNavigateToChat: () -> Unit,
     onNavigateToCircuit: () -> Unit,
-    onNavigateToCyril: () -> Unit
+    onNavigateToCyril: () -> Unit,
+    onNavigateToMemory: () -> Unit = {}
 ) {
     val sroute by viewModel.latestSRoute.collectAsState()
     val modelife by viewModel.modelifeState.collectAsState()
@@ -69,6 +72,8 @@ fun CommandCenterScreen(
     val temperature by viewModel.temperature.collectAsState()
     val noiseDamping by viewModel.noiseDamping.collectAsState()
     val shotCount by viewModel.shotCount.collectAsState()
+    val activeProfile by viewModel.activeProfile.collectAsState()
+    val activeMemories by viewModel.activeUserMemories.collectAsState()
 
     LazyColumn(
         modifier = Modifier
@@ -187,6 +192,50 @@ fun CommandCenterScreen(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Cyril Link", fontSize = 12.sp, color = TextPrimary)
                         }
+
+                        Button(
+                            onClick = onNavigateToMemory,
+                            colors = ButtonDefaults.buttonColors(containerColor = PanelBorder),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("btn_quick_memory")
+                        ) {
+                            Icon(Icons.Default.Psychology, contentDescription = null, tint = QuantumCyan, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Memory", fontSize = 12.sp, color = TextPrimary)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Active User Memory Pill
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(ChipBackground)
+                            .border(1.dp, PanelBorder, RoundedCornerShape(8.dp))
+                            .clickable { onNavigateToMemory() }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Person, contentDescription = null, tint = QuantumCyan, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Active User: ${activeProfile?.displayName ?: "Lead Architect"}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TextPrimary
+                            )
+                        }
+                        Text(
+                            text = "🧠 ${activeMemories.size} Memories · Open Bank →",
+                            fontSize = 10.sp,
+                            color = QuantumCyan
+                        )
                     }
                 }
             }

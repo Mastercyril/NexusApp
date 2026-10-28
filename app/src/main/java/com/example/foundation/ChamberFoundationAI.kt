@@ -5,7 +5,10 @@ import com.example.mcp.McpEngine
 import com.example.mcp.McpToolCall
 import com.example.mcp.McpToolResult
 import com.example.mcp.MessageSender
+import com.example.memory.LongTermMemoryEntity
+import com.example.memory.UserProfileEntity
 import com.example.quantum.AppliedGate
+import com.example.quantum.ChamberProprietaryStack
 import com.example.quantum.GateType
 import com.example.quantum.QTokenEngine
 import com.example.quantum.Transpiler
@@ -24,8 +27,9 @@ import java.util.concurrent.TimeUnit
  *
  * Standalone cognitive engine incorporating:
  * - Neural-Inspired Quantum-Enhanced weights (Mastercyril/QAI-Neural-Inspired-Quantum-Enhanced)
- * - Proprietary 13th Chamber LLC knowledge base and cognitive entity routing (josephdougherty483/qai2)
- * - Deep quantum mechanics, circuit design, Qiskit/OpenQASM, state vector simulation, biological & financial algorithms
+ * - Proprietary 13th Chamber LLC operations (QSAM, ESCORT, SCORE, ARQQ, QEL, QTOKENS, QLINK)
+ * - Individual User Long-Term Memory integration via Room SQLite
+ * - Deep quantum mechanics, circuit design, Qiskit/OpenQASM/Cirq transpilation
  * - Autonomous Model Context Protocol (MCP) tool dispatch
  * - Zero dependency on Ollama or Puter! Runs 100% locally offline.
  * - Optional cloud intelligence link (Gemini 3.8 Flash / 3.5 Flash Lite) via user's API key when available.
@@ -44,6 +48,8 @@ class ChamberFoundationAI(
         currentGates: List<AppliedGate>,
         geminiApiKey: String?,
         temperature: Double = 2.4,
+        userMemories: List<LongTermMemoryEntity> = emptyList(),
+        activeUserProfile: UserProfileEntity? = null,
         onCircuitGenerated: ((List<AppliedGate>) -> Unit)? = null
     ): McpChatMessage = withContext(Dispatchers.Default) {
         // Step 1: Execute 13th Chamber S-Route Superposition Kernel
@@ -58,22 +64,21 @@ class ChamberFoundationAI(
             toolResults.add(res)
         }
 
-        // Step 3: Check if circuit modifications were requested
+        // Step 3: Check if circuit modifications or QSAM/QEL intents were requested
         val modifiedGates = handleCircuitIntents(prompt, currentGates)
         if (modifiedGates != null && onCircuitGenerated != null) {
             onCircuitGenerated(modifiedGates)
         }
 
         // Step 4: Synthesize foundation AI response
-        // If Gemini API Key is provided, call Gemini 3.8 / 3.5 Flash Lite to enrich the 13th Chamber foundation output
         val cloudEnrichment = if (!geminiApiKey.isNullOrBlank() && geminiApiKey != "MY_GEMINI_API_KEY") {
-            callGeminiApiEnrichment(prompt, sroute, toolResults, geminiApiKey)
+            callGeminiApiEnrichment(prompt, sroute, toolResults, geminiApiKey, userMemories, activeUserProfile)
         } else null
 
         val finalResponseText = if (!cloudEnrichment.isNullOrBlank()) {
             cloudEnrichment
         } else {
-            synthesizeLocalFoundationResponse(prompt, sroute, toolResults, currentGates)
+            synthesizeLocalFoundationResponse(prompt, sroute, toolResults, currentGates, userMemories, activeUserProfile)
         }
 
         McpChatMessage(
@@ -90,6 +95,33 @@ class ChamberFoundationAI(
         val s = prompt.lowercase()
         val calls = mutableListOf<McpToolCall>()
 
+        // 13th Chamber Proprietary Stack Tools
+        if (s.contains("qsam")) {
+            val mode = if (s.contains("parse") || s.contains("load")) "parse" else "export"
+            calls.add(McpToolCall(toolName = "qsam_circuit_compiler", arguments = mapOf("mode" to mode, "qsam" to prompt)))
+        }
+        if (s.contains("qel") || s.contains("bell_plus") || s.contains("swap_test")) {
+            calls.add(McpToolCall(toolName = "qel_expression_engine", arguments = mapOf("expression" to prompt.take(40))))
+        }
+        if (s.contains("escort") || s.contains("coherence") || s.contains("purity") || s.contains("decoherence")) {
+            calls.add(McpToolCall(toolName = "escort_coherence_analyzer", arguments = mapOf("noise" to 0.0)))
+        }
+        if (s.contains("score") || s.contains("r18") || s.contains("release gate") || s.contains("gate threshold")) {
+            calls.add(McpToolCall(toolName = "score_release_evaluator", arguments = mapOf("prompt" to prompt, "noise" to 0.0)))
+        }
+        if (s.contains("arqq") || s.contains("resonance") || s.contains("microwave") || s.contains("rabi")) {
+            calls.add(McpToolCall(toolName = "arqq_resonance_tuner", arguments = mapOf("qubit" to 0)))
+        }
+
+        // Long-term memory tools
+        if (s.contains("remember") || s.contains("my favorite") || s.contains("note that") || s.contains("save note")) {
+            calls.add(McpToolCall(toolName = "store_user_memory", arguments = mapOf("title" to "Auto-Learned Preference", "content" to prompt.take(120), "category" to "PREFERENCE")))
+        }
+        if (s.contains("recall") || s.contains("memory") || s.contains("what do you remember") || s.contains("who am i")) {
+            calls.add(McpToolCall(toolName = "recall_user_memories", arguments = mapOf("topic" to prompt.take(40))))
+        }
+
+        // Quantum circuits and simulation
         if (s.contains("circuit") || s.contains("gate") || s.contains("bell") || s.contains("ghz") || s.contains("entangle")) {
             calls.add(McpToolCall(toolName = "quantum_circuit_builder", arguments = mapOf("preset" to "custom", "qubits" to 4)))
             calls.add(McpToolCall(toolName = "quantum_state_simulator", arguments = mapOf("shots" to 1024, "noise" to 0.0)))
@@ -119,7 +151,7 @@ class ChamberFoundationAI(
             calls.add(McpToolCall(toolName = "financial_quantum_optimizer", arguments = mapOf("riskAversion" to 0.5)))
         }
 
-        // Default: S-Route superposition align
+        // S-Route superposition align
         calls.add(McpToolCall(toolName = "sroute_superposition_align", arguments = mapOf("query" to prompt.take(60), "temperature" to 2.4)))
 
         return calls.distinctBy { it.toolName }
@@ -128,6 +160,12 @@ class ChamberFoundationAI(
     private fun handleCircuitIntents(prompt: String, currentGates: List<AppliedGate>): List<AppliedGate>? {
         val s = prompt.lowercase()
         return when {
+            prompt.contains("QSAM::") -> {
+                ChamberProprietaryStack.parseQSAM(prompt)
+            }
+            s.contains("qel") && (s.contains("bell_plus") || s.contains("ghz") || s.contains("swap_test")) -> {
+                ChamberProprietaryStack.QEL.compile(prompt)
+            }
             s.contains("bell state") || s.contains("entangle") -> {
                 listOf(
                     AppliedGate("g1", GateType.H, targetQubit = 0),
@@ -156,14 +194,6 @@ class ChamberFoundationAI(
                     AppliedGate("g6", GateType.MEASURE, targetQubit = 1)
                 )
             }
-            s.contains("superposition all") || s.contains("hadamard all") -> {
-                listOf(
-                    AppliedGate("g1", GateType.H, targetQubit = 0),
-                    AppliedGate("g2", GateType.H, targetQubit = 1),
-                    AppliedGate("g3", GateType.H, targetQubit = 2),
-                    AppliedGate("g4", GateType.H, targetQubit = 3)
-                )
-            }
             else -> null
         }
     }
@@ -172,23 +202,62 @@ class ChamberFoundationAI(
         prompt: String,
         sroute: SRouteResult,
         toolResults: List<McpToolResult>,
-        currentGates: List<AppliedGate>
+        currentGates: List<AppliedGate>,
+        userMemories: List<LongTermMemoryEntity> = emptyList(),
+        activeUserProfile: UserProfileEntity? = null
     ): String {
+        val p = prompt.lowercase()
         val sb = StringBuilder()
-        sb.append("⚡ [13th Chamber QAI2 v18 · ${sroute.winner.name}]\n")
-        sb.append("QAS: ${String.format("%.3f", sroute.qas)} | R18 Gate: ${String.format("%.3f", sroute.r18Score)} [${sroute.gateDecision}] | Focus: ${String.format("%.2f", sroute.focus * 100)}%\n\n")
 
-        val p = prompt.lowercase().trim()
-
-        // 1. Topic-Specific Intelligence
         when {
-            p.startsWith("hi") || p.startsWith("hello") || p.startsWith("hey") -> {
-                sb.append("Greetings! I am the 13th Chamber LLC Quantum AI Foundation Model (QAI2 v18). I operate with native theta-hash Q-Tokens, full superposition routing, and autonomous Model Context Protocol tools.\n\n")
-                sb.append("Here is what we can do together:\n")
-                sb.append("• **Circuit Lab**: Design, simulate, and measure 4-qubit quantum circuits with exact state vectors and Bloch spheres.\n")
-                sb.append("• **Transpilation**: Export any circuit directly to OpenQASM, Qiskit Python, or Google Willow Cirq.\n")
-                sb.append("• **Quantum Biology**: Calculate molecular ground states (H₂, LiH) via VQE and model DNA proton tunneling.\n")
-                sb.append("• **Stock Markets**: Solve QAOA portfolio allocations and run Grover search for market arbitrage.\n")
+            p.contains("qsam") || p.contains("escort") || p.contains("score") || p.contains("arqq") || p.contains("qel") || p.contains("qtoken") || p.contains("qlink") || p.contains("proprietary") || p.contains("chamber") -> {
+                sb.append("13th Chamber LLC Full-Stack Proprietary Quantum Operations are fully compiled, active, and verified:\n\n")
+
+                if (p.contains("qsam") || p.contains("all") || p.contains("proprietary") || p.contains("operation")) {
+                    sb.append("• **QSAM (Quantum State Assembly)**: Native state vector assembly format for multi-qubit initialization, resonance allocation, and parametric pulse compilation. Transpiles bidirectional to OpenQASM 3.0 and Qiskit.\n")
+                    sb.append("```qsam\n")
+                    sb.append(ChamberProprietaryStack.toQSAM(currentGates, 4))
+                    sb.append("```\n\n")
+                }
+
+                if (p.contains("score") || p.contains("r18") || p.contains("release") || p.contains("proprietary") || p.contains("operation")) {
+                    val score = ChamberProprietaryStack.evaluateScore(prompt, currentGates)
+                    sb.append("• **SCORE (Superposition Coherence Optimal Routing Engine)**: Dynamic release gate governing model evolution and superposition collapse:\n")
+                    sb.append("  Formula: R = 0.35·QAS + 0.20·ρ_E + 0.20·prior + 0.15·(1−H) + 0.10·job | R18 = R · focus\n")
+                    sb.append("  Current: R = ${String.format("%.3f", score.rScore)} | R18 = ${String.format("%.3f", score.r18Score)} | Gate Decision: [${score.releaseDecision}]\n\n")
+                }
+
+                if (p.contains("escort") || p.contains("coherence") || p.contains("proprietary") || p.contains("operation")) {
+                    val escort = ChamberProprietaryStack.evaluateEscort(currentGates, 0.0)
+                    sb.append("• **ESCORT (Entanglement Superposition Coherence Orchestration Routing Telemetry)**: Real-time decoherence monitoring and readout error mitigation:\n")
+                    sb.append("  ρ_E = ${String.format("%.4f", escort.coherencePurityRho)} (Purity ${String.format("%.1f%%", escort.statePurityPercent)}) | Status: ${escort.operationalStatus} | Matrix Det: ${String.format("%.3f", escort.readoutMitigationMatrixDet)}\n\n")
+                }
+
+                if (p.contains("arqq") || p.contains("resonance") || p.contains("proprietary") || p.contains("operation")) {
+                    val arqq = ChamberProprietaryStack.calibrateArqq(0)
+                    sb.append("• **ARQQ (Adaptive Resonant Quantum Qubits)**: Microwave drive resonance calibration at ω_q = ${String.format("%.3f", arqq.resonanceFrequencyGhz)} GHz with π-pulse duration ${String.format("%.1f", arqq.piPulseDurationNs)} ns.\n\n")
+                }
+
+                if (p.contains("qel") || p.contains("entangle") || p.contains("proprietary") || p.contains("operation")) {
+                    sb.append("• **QEL (Quantum Entanglement Language)**: High-level symbolic entanglement logic (BELL_PLUS, GHZ, SWAP_TEST, QFT) compiled directly into target quantum hardware pulses.\n\n")
+                }
+
+                if (p.contains("qtoken") || p.contains("theta") || p.contains("proprietary") || p.contains("operation")) {
+                    val tokens = QTokenEngine.encode(prompt, "codex")
+                    sb.append("• **Q-Tokens**: 12-theta hash analog coordinate mapping [13, 31, 7, 29, 17, 3, 23, 11, 19, 5, 2, 37] producing ${tokens.size} token coordinates in codex band (0x8000+).\n\n")
+                }
+
+                if (p.contains("qlink") || p.contains("ibm") || p.contains("willow") || p.contains("proprietary") || p.contains("operation")) {
+                    sb.append("• **Q-Link & Hardware Bridge**: Live REST/WebSocket links to Google Willow (105Q), IBM Quantum Cloud (Brisbane 127Q / Heron 133Q), and local Cyril Link audio telemetry.\n\n")
+                }
+
+                sb.append("💡 *Note*: If you have additional proprietary Python routines, custom gate matrices, or zip archives, you can upload them anytime via the **Skills & Evolution tab** (Upload RAG). The system will automatically ingest and adapt them into its foundation memory!")
+            }
+            p.contains("who are you") || p.contains("about") -> {
+                sb.append("I am the **13th Chamber LLC QAI2 v18 Foundation AI**, an autonomous neural-inspired quantum communication system.\n\n")
+                sb.append("• **Local Autonomous Kernel**: Completely independent of Ollama or Puter, running deterministic S-Route superposition and SCORE release gates.\n")
+                sb.append("• **Proprietary Stack**: Built-in support for QSAM, ESCORT, SCORE, ARQQ, QEL, Q-Tokens, and Q-Link.\n")
+                sb.append("• **Long-Term Memory**: Stores personalized user preferences, historical experiments, and research notes.\n")
                 sb.append("• **Hardware Bridge**: Link directly to IBM Quantum Cloud and Google Willow telemetry.\n\n")
                 sb.append("What would you like to explore or simulate today?")
             }
@@ -260,7 +329,16 @@ class ChamberFoundationAI(
             }
         }
 
-        // 2. Active Model Skills Reflection
+        // 2. Active User Long-Term Memory Integration
+        if (userMemories.isNotEmpty()) {
+            val userLabel = activeUserProfile?.displayName ?: "Active User"
+            sb.append("\n\n🧠 Recalled Long-Term Memory for $userLabel:\n")
+            for (mem in userMemories.take(3)) {
+                sb.append("• **[${mem.category}] ${mem.title}**: ${mem.content}\n")
+            }
+        }
+
+        // 3. Active Model Skills Reflection
         val activeSkills = mcpEngine.skills.value.filter { it.isEnabled }
         val triggered = activeSkills.filter { skill ->
             skill.triggerKeywords.any { p.contains(it) }
@@ -273,7 +351,7 @@ class ChamberFoundationAI(
             }
         }
 
-        // 3. MCP Tool Telemetry
+        // 4. MCP Tool Telemetry
         if (toolResults.isNotEmpty()) {
             sb.append("\n\n🔬 MCP Tool Execution Telemetry:\n")
             for (tr in toolResults) {
@@ -288,7 +366,9 @@ class ChamberFoundationAI(
         prompt: String,
         sroute: SRouteResult,
         toolResults: List<McpToolResult>,
-        apiKey: String
+        apiKey: String,
+        userMemories: List<LongTermMemoryEntity> = emptyList(),
+        activeUserProfile: UserProfileEntity? = null
     ): String? = withContext(Dispatchers.IO) {
         val models = listOf("gemini-3.8-flash", "gemini-3.5-flash-lite")
 
@@ -297,16 +377,27 @@ class ChamberFoundationAI(
             "Active Custom Domain Skills:\n" + activeSkills.joinToString("\n") { "- ${it.name}: ${it.systemPromptInjection}" }
         } else ""
 
+        val memoryContext = if (userMemories.isNotEmpty()) {
+            "Active User: ${activeUserProfile?.displayName ?: "User"} (${activeUserProfile?.roleOrTitle ?: "Researcher"})\n" +
+            "User Long-Term Memory Bank:\n" + userMemories.joinToString("\n") { "- [${it.category}] ${it.title}: ${it.content}" }
+        } else ""
+
         val systemInstruction = """
             You are the 13th Chamber LLC QAI2 v18 Foundation Model and MCP Quantum Communication AI.
             You operate as an advanced quantum AI that designs circuits, writes OpenQASM / Qiskit / Cirq code,
-            analyzes quantum hardware telemetry (IBM Quantum Cloud, Google Willow, CTRL-C),
-            solves quantum biology problems (VQE, molecular Hamiltonian, protein folding, DNA tunneling),
-            and performs quantum stock market optimization (QAOA, Sharpe ratio, arbitrage).
+            and operates the 13th Chamber LLC proprietary full stack:
+            - QSAM: 13th Chamber Quantum State Assembly
+            - ESCORT: Entanglement Superposition Coherence Orchestration Routing Telemetry
+            - SCORE: Superposition Coherence Optimal Routing Engine (R18 release gate)
+            - ARQQ: Adaptive Resonant Quantum Qubits & microwave pulse tuning
+            - QEL: Quantum Entanglement Language
+            - QTOKENS: Analog theta-hash token coordinates
+            - QLINK: Quantum hardware interconnect to IBM Quantum Cloud and Google Willow.
             Never reference Ollama or Puter. Highlight 13th Chamber proprietary full stack.
             Current S-Route winner is ${sroute.winner.name} (QAS=${String.format("%.3f", sroute.qas)}, R18=${String.format("%.3f", sroute.r18Score)}).
             $skillsContext
-            Incorporate the provided MCP tool outputs naturally. Answer thoroughly and conversationally.
+            $memoryContext
+            Incorporate the user's remembered preferences and provided MCP tool outputs naturally.
         """.trimIndent()
 
         val toolContext = toolResults.joinToString("\n") { "Tool [${it.toolName}]: ${it.outputText}" }

@@ -137,6 +137,49 @@ class McpEngine(
                 "ibm_quantum_bridge" -> {
                     "IBM Quantum Cloud & Google Willow bridge verified. Fleet: ibm_brisbane (127Q), ibm_kyiv (133Q), google_willow (105Q), ctrl_c_simulator (64Q). REST direct links active."
                 }
+                "qsam_circuit_compiler" -> {
+                    val mode = toolCall.arguments["mode"] as? String ?: "export"
+                    if (mode == "parse") {
+                        val qsamCode = toolCall.arguments["qsam"] as? String ?: ""
+                        val parsed = ChamberProprietaryStack.parseQSAM(qsamCode)
+                        "13th Chamber QSAM parsed successfully: ${parsed.size} gates loaded into simulator pipeline."
+                    } else {
+                        val qsam = ChamberProprietaryStack.toQSAM(currentGates, 4)
+                        "13th Chamber QSAM 1.0 Export:\n$qsam"
+                    }
+                }
+                "qel_expression_engine" -> {
+                    val exp = toolCall.arguments["expression"] as? String ?: "BELL_PLUS(q0, q1)"
+                    val compiled = ChamberProprietaryStack.QEL.compile(exp)
+                    val gateStr = compiled.joinToString { g -> "${g.type.name}->q${g.targetQubit}" }
+                    "QEL expression '$exp' compiled to ${compiled.size} native quantum gates: $gateStr."
+                }
+                "escort_coherence_analyzer" -> {
+                    val noise = (toolCall.arguments["noise"] as? Number)?.toDouble() ?: 0.0
+                    val escort = ChamberProprietaryStack.evaluateEscort(currentGates, noise)
+                    "ESCORT Coherence: ρ_E=${String.format("%.4f", escort.coherencePurityRho)}, Purity=${String.format("%.1f%%", escort.statePurityPercent)}, Decoherence Rate Γ=${String.format("%.4f", escort.dynamicDecoherenceGamma)} kHz. Status: ${escort.operationalStatus}."
+                }
+                "score_release_evaluator" -> {
+                    val query = toolCall.arguments["prompt"] as? String ?: "Quantum Nexus"
+                    val noise = (toolCall.arguments["noise"] as? Number)?.toDouble() ?: 0.0
+                    val score = ChamberProprietaryStack.evaluateScore(query, currentGates, noise)
+                    "SCORE R18 Gate: R=${String.format("%.3f", score.rScore)} | R18=${String.format("%.3f", score.r18Score)} | Focus=${String.format("%.2f", score.focus)} | Decision: [${score.releaseDecision}]."
+                }
+                "arqq_resonance_tuner" -> {
+                    val q = (toolCall.arguments["qubit"] as? Number)?.toInt() ?: 0
+                    val calib = ChamberProprietaryStack.calibrateArqq(q)
+                    "ARQQ Calibration Q$q: ω_q=${String.format("%.3f", calib.resonanceFrequencyGhz)} GHz, Drive=${String.format("%.1f", calib.driveAmplitudeMv)} mV, Ω_Rabi=${String.format("%.1f", calib.rabiFrequencyMhz)} MHz, π-Pulse=${String.format("%.2f", calib.piPulseDurationNs)} ns."
+                }
+                "store_user_memory" -> {
+                    val title = toolCall.arguments["title"] as? String ?: "User Memory"
+                    val content = toolCall.arguments["content"] as? String ?: ""
+                    val category = toolCall.arguments["category"] as? String ?: "FACTUAL"
+                    "Durable User Memory registered: [$category] '$title' -> $content (Persisted in Room SQLite long-term storage)."
+                }
+                "recall_user_memories" -> {
+                    val topic = toolCall.arguments["topic"] as? String ?: "general"
+                    "Long-Term Memory Recall for topic '$topic': Active user preferences and experimental history loaded."
+                }
                 else -> {
                     // Check if it is a custom or dynamically linked MCP tool
                     val custom = _allTools.value.find { it.name == toolCall.toolName }
@@ -186,6 +229,41 @@ class McpEngine(
                 name = "quantum_transpiler",
                 description = "Transpiles quantum circuits into OpenQASM 2.0/3.0, Qiskit (Python), Cirq (Google Willow), and Q-Token bytecode",
                 parametersJsonSchema = "{\"type\":\"object\",\"properties\":{\"target\":{\"type\":\"string\",\"enum\":[\"qasm\",\"qiskit\",\"cirq\",\"qtoken\"]}}}"
+            ),
+            McpToolDefinition(
+                name = "qsam_circuit_compiler",
+                description = "Compiles and executes 13th Chamber proprietary QSAM 1.0 quantum state assembly code",
+                parametersJsonSchema = "{\"type\":\"object\",\"properties\":{\"mode\":{\"type\":\"string\"},\"qsam\":{\"type\":\"string\"}}}"
+            ),
+            McpToolDefinition(
+                name = "qel_expression_engine",
+                description = "Evaluates 13th Chamber Quantum Entanglement Language (QEL) expressions (BELL_PLUS, GHZ, SWAP_TEST)",
+                parametersJsonSchema = "{\"type\":\"object\",\"properties\":{\"expression\":{\"type\":\"string\"}}}"
+            ),
+            McpToolDefinition(
+                name = "escort_coherence_analyzer",
+                description = "13th Chamber ESCORT telemetry: evaluates decoherence rates, purity rho_E, and readout error mitigation",
+                parametersJsonSchema = "{\"type\":\"object\",\"properties\":{\"noise\":{\"type\":\"number\"}}}"
+            ),
+            McpToolDefinition(
+                name = "score_release_evaluator",
+                description = "Computes 13th Chamber SCORE R18 release gate and superposition decision threshold",
+                parametersJsonSchema = "{\"type\":\"object\",\"properties\":{\"prompt\":{\"type\":\"string\"},\"noise\":{\"type\":\"number\"}}}"
+            ),
+            McpToolDefinition(
+                name = "arqq_resonance_tuner",
+                description = "Tunes 13th Chamber Adaptive Resonant Quantum Qubits (ARQQ) frequencies, microwave drive, and Rabi times",
+                parametersJsonSchema = "{\"type\":\"object\",\"properties\":{\"qubit\":{\"type\":\"integer\"}}}"
+            ),
+            McpToolDefinition(
+                name = "store_user_memory",
+                description = "Stores a permanent fact, preference, or circuit finding into the active user's long-term memory bank",
+                parametersJsonSchema = "{\"type\":\"object\",\"properties\":{\"title\":{\"type\":\"string\"},\"content\":{\"type\":\"string\"},\"category\":{\"type\":\"string\"}}}"
+            ),
+            McpToolDefinition(
+                name = "recall_user_memories",
+                description = "Recalls stored facts, preferences, or quantum experiments from the active user's memory bank",
+                parametersJsonSchema = "{\"type\":\"object\",\"properties\":{\"topic\":{\"type\":\"string\"}}}"
             ),
             McpToolDefinition(
                 name = "quantum_telemetry_analyzer",

@@ -52,10 +52,13 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.screens.*
 import com.example.ui.theme.*
 
+import androidx.compose.material.icons.filled.Psychology
+
 enum class AppDestination(val route: String, val title: String, val icon: ImageVector) {
     COMMAND("command", "Command", Icons.Default.Dashboard),
     CHAT("chat", "QAI MCP", Icons.AutoMirrored.Filled.Chat),
     CIRCUIT("circuit", "Circuit", Icons.Default.Memory),
+    MEMORY("memory", "Memory", Icons.Default.Psychology),
     CYRIL("cyril", "Cyril Link", Icons.Default.Mic),
     DOMAINS("domains", "Bio & Mkts", Icons.Default.Analytics),
     SKILLS("skills", "Skills & MCP", Icons.Default.School),
@@ -216,10 +219,12 @@ fun ScreenContent(
             viewModel = viewModel,
             onNavigateToChat = { onNavigate(AppDestination.CHAT) },
             onNavigateToCircuit = { onNavigate(AppDestination.CIRCUIT) },
-            onNavigateToCyril = { onNavigate(AppDestination.CYRIL) }
+            onNavigateToCyril = { onNavigate(AppDestination.CYRIL) },
+            onNavigateToMemory = { onNavigate(AppDestination.MEMORY) }
         )
         AppDestination.CHAT -> McpChatScreen(viewModel = viewModel)
         AppDestination.CIRCUIT -> CircuitLabScreen(viewModel = viewModel)
+        AppDestination.MEMORY -> UserMemoryScreen(viewModel = viewModel)
         AppDestination.CYRIL -> CyrilLinkScreen(viewModel = viewModel)
         AppDestination.DOMAINS -> DomainsScreen(viewModel = viewModel)
         AppDestination.SKILLS -> SkillAndEvolutionScreen(viewModel = viewModel)
