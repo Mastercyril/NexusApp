@@ -3,9 +3,9 @@
  * Nexus foundation compare harness
  * Hits QAI2 (Modal / Ollama-compatible) and optionally OpenAI.
  *
- * Usage:
- *   node scripts/compare.mjs "Explain SCORE gate in one paragraph"
- *   OPENAI_API_KEY=sk-... node scripts/compare.mjs "hello"
+ * Usage (from the NexusApp repo root):
+ *   node docs/scripts/compare.mjs "Explain SCORE gate in one paragraph"
+ *   OPENAI_API_KEY=sk-... node docs/scripts/compare.mjs "hello"
  *
  * Env:
  *   QAI2_BASE   default Modal URL
@@ -18,7 +18,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '../..');
 const reportsDir = path.join(root, 'reports');
 fs.mkdirSync(reportsDir, { recursive: true });
 

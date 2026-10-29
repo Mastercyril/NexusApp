@@ -73,8 +73,8 @@ The hub project’s own scripts (`npm start` on `deploy-ready/`, `npm run serve:
 From the NexusApp repo root:
 
 ```bash
-node scripts/compare.mjs "Explain SCORE gate briefly"
-OPENAI_API_KEY=sk-... node scripts/compare.mjs "Hello from Nexus"
+node docs/scripts/compare.mjs "Explain SCORE gate briefly"
+OPENAI_API_KEY=sk-... node docs/scripts/compare.mjs "Hello from Nexus"
 ```
 
 Environment:
@@ -88,7 +88,7 @@ Environment:
 
 The script probes `/api/tags`, `/api/chat`, `/v1/chat/completions`, and `/`, then writes `reports/compare-<timestamp>.json` and `.md`. `reports/` is gitignored. The JSON records whether an OpenAI key was present, not the key itself.
 
-`scripts/compare.mjs` is plain Node (ESM, no npm dependency). It is outside `settings.gradle.kts`.
+`docs/scripts/compare.mjs` is plain Node (ESM, no npm dependency). It is outside `settings.gradle.kts`. Reports are written to the repo-root `reports/` directory.
 
 ## Related
 
