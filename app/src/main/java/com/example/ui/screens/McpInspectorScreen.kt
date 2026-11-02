@@ -28,7 +28,10 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -58,10 +61,14 @@ fun McpInspectorScreen(viewModel: MainViewModel) {
     val modelife by viewModel.modelifeState.collectAsState()
     val ibmToken by viewModel.ibmToken.collectAsState()
     val geminiKey by viewModel.geminiApiKey.collectAsState()
+    val nexusKey by viewModel.nexusKey.collectAsState()
+    val nexusBrain by viewModel.nexusBrainEnabled.collectAsState()
+    val nexusSync by viewModel.nexusSyncStatus.collectAsState()
     val context = LocalContext.current
 
     var tokenInput by remember(ibmToken) { mutableStateOf(ibmToken) }
     var geminiKeyInput by remember(geminiKey) { mutableStateOf(geminiKey) }
+    var nexusKeyInput by remember(nexusKey) { mutableStateOf(nexusKey) }
 
     LazyColumn(
         modifier = Modifier
@@ -129,13 +136,66 @@ fun McpInspectorScreen(viewModel: MainViewModel) {
                         singleLine = true
                     )
 
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text("Nexus API key (stored encrypted on this device):", fontSize = 11.sp, color = TextMuted)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    OutlinedTextField(
+                        value = nexusKeyInput,
+                        onValueChange = { nexusKeyInput = it },
+                        placeholder = { Text("Enter the Nexus key from Settings", fontSize = 11.sp, color = TextDim) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth().testTag("input_nexus_key"),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = QuantumCyan,
+                            unfocusedBorderColor = PanelBorder,
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary
+                        ),
+                        shape = RoundedCornerShape(8.dp),
+                        singleLine = true
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Nexus brain", fontSize = 12.sp, color = TextPrimary, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "Chat uses POST /api/chat. Offline or errors fall back to the local or Gemini path.",
+                                fontSize = 10.sp,
+                                color = TextMuted
+                            )
+                        }
+                        Switch(
+                            checked = nexusBrain,
+                            onCheckedChange = { viewModel.setNexusBrainEnabled(it) },
+                            colors = SwitchDefaults.colors(checkedThumbColor = QuantumCyan, checkedTrackColor = PanelBorder),
+                            modifier = Modifier.testTag("switch_nexus_brain")
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = nexusSync,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        color = TextMuted,
+                        modifier = Modifier.testTag("nexus_sync_status")
+                    )
+
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Button(
                         onClick = {
                             viewModel.setIbmToken(tokenInput)
                             viewModel.setGeminiApiKey(geminiKeyInput)
-                            Toast.makeText(context, "API credentials updated!", Toast.LENGTH_SHORT).show()
+                            viewModel.setNexusKey(nexusKeyInput)
+                            Toast.makeText(context, "Credentials saved on this device", Toast.LENGTH_SHORT).show()
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = QuantumCyan),
                         shape = RoundedCornerShape(8.dp),

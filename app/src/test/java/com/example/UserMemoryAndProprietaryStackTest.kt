@@ -3,8 +3,15 @@ package com.example
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import com.example.memory.*
+import com.example.nexus.mergeRemoteMemory
+import com.example.nexus.memoryToPushJson
+import com.example.nexus.parseRemoteMemories
 import com.example.quantum.*
+import org.json.JSONArray
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -173,5 +180,107 @@ class UserMemoryAndProprietaryStackTest {
         val arqq = ChamberProprietaryStack.calibrateArqq(0)
         assertTrue(arqq.resonanceFrequencyGhz in 4.0..8.0)
         assertTrue(arqq.piPulseDurationNs > 0.0)
+    }
+
+    @Test
+    fun testSyncColumnsRoundTrip() = runBlocking {
+        repository.ensureInitialSeedData()
+        val stored = repository.storeMemory(
+            userId = "user_lead_joseph",
+            category = MemoryCategory.FACTUAL,
+            title = "Nexus sync note",
+            content = "Remember the chamber constant",
+            tags = "nexus, sync",
+            source = "USER_DIRECT"
+        )
+        assertNull(stored.remoteId)
+        repository.markMemorySynced(stored.memoryId, "remote-42", 1_700_000_000_000L)
+        val found = repository.listMemories("user_lead_joseph").find { it.memoryId == stored.memoryId }
+        assertEquals("remote-42", found?.remoteId)
+        assertEquals(1_700_000_000_000L, found?.syncedAt)
+    }
+
+    @Test
+    fun migrationAddsSyncedAtAndRemoteId() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.deleteDatabase("migration-sql.db")
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name("migration-sql.db")
+                .callback(object : SupportSQLiteOpenHelper.Callback(1) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL(
+                            """
+                            CREATE TABLE long_term_memories (
+                                memoryId TEXT NOT NULL PRIMARY KEY,
+                                userId TEXT NOT NULL,
+                                category TEXT NOT NULL,
+                                title TEXT NOT NULL,
+                                content TEXT NOT NULL,
+                                tags TEXT NOT NULL,
+                                qasScore REAL NOT NULL,
+                                source TEXT NOT NULL,
+                                recallCount INTEGER NOT NULL,
+                                createdAt INTEGER NOT NULL,
+                                lastRecalledAt INTEGER NOT NULL
+                            )
+                            """.trimIndent()
+                        )
+                    }
+
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                })
+                .build()
+        )
+        val db = helper.writableDatabase
+        AppDatabase.MIGRATION_1_2.migrate(db)
+        val columns = mutableSetOf<String>()
+        db.query("PRAGMA table_info(long_term_memories)").use { cursor ->
+            while (cursor.moveToNext()) columns.add(cursor.getString(1))
+        }
+        assertTrue(columns.contains("syncedAt"))
+        assertTrue(columns.contains("remoteId"))
+        db.close()
+        context.deleteDatabase("migration-sql.db")
+    }
+
+    @Test
+    fun pushAndPullMemoryMappingRoundTrip() {
+        val local = LongTermMemoryEntity(
+            memoryId = "mem_local",
+            userId = "user_lead_joseph",
+            category = "FACTUAL",
+            title = "Topic",
+            content = "A durable summary",
+            tags = "alpha, beta"
+        )
+        val pushed = memoryToPushJson(local)
+        assertEquals("mem_local", pushed.getString("client_id"))
+        assertEquals("A durable summary", pushed.getString("summary"))
+        assertEquals("Topic", pushed.getString("topic"))
+
+        val remote = JSONArray(
+            """
+            [{
+              "id": "srv-1",
+              "kind": "FACTUAL",
+              "topic": "Topic",
+              "summary": "A durable summary",
+              "details": "extra",
+              "importance": 0.9,
+              "tags": ["alpha", "beta"],
+              "source": "android",
+              "client_ids": ["mem_local"],
+              "ts": "2026-01-02T03:04:05Z",
+              "updated": "2026-01-02T03:04:05Z"
+            }]
+            """.trimIndent()
+        )
+        val parsed = parseRemoteMemories(remote).single()
+        val merged = mergeRemoteMemory("user_lead_joseph", local, parsed, 99L)
+        assertEquals("mem_local", merged.memoryId)
+        assertEquals("srv-1", merged.remoteId)
+        assertEquals(99L, merged.syncedAt)
+        assertTrue(merged.content.contains("extra"))
     }
 }

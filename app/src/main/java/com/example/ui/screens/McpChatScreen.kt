@@ -70,6 +70,7 @@ fun McpChatScreen(viewModel: MainViewModel) {
     val audioAmps by viewModel.cyrilLink.audioWaveAmplitudes.collectAsState()
 
     val activeProfile by viewModel.activeProfile.collectAsState()
+    val nexusBrain by viewModel.nexusBrainEnabled.collectAsState()
     val userMemories by viewModel.activeUserMemories.collectAsState()
     val allProfiles by viewModel.allProfiles.collectAsState()
     var showUserPickerMenu by remember { mutableStateOf(false) }
@@ -120,7 +121,11 @@ fun McpChatScreen(viewModel: MainViewModel) {
                     color = QuantumCyan
                 )
                 Text(
-                    text = "QSAM · ESCORT · SCORE · ARQQ · QEL · QTOKENS · QLINK",
+                    text = if (nexusBrain) {
+                        "Nexus brain on · falls back to local or Gemini"
+                    } else {
+                        "QSAM · ESCORT · SCORE · ARQQ · QEL · QTOKENS · QLINK"
+                    },
                     fontSize = 9.sp,
                     color = TextMuted
                 )
@@ -219,7 +224,11 @@ fun McpChatScreen(viewModel: MainViewModel) {
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Synthesizing quantum S-Route amplitudes & dispatching MCP tools...",
+                            text = if (nexusBrain) {
+                                "Asking Nexus brain..."
+                            } else {
+                                "Synthesizing quantum S-Route amplitudes & dispatching MCP tools..."
+                            },
                             fontSize = 11.sp,
                             fontFamily = FontFamily.Monospace,
                             color = QuantumIndigo

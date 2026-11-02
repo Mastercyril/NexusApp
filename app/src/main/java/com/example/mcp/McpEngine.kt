@@ -1,11 +1,14 @@
 package com.example.mcp
 
 import com.example.foundation.SRouteKernel
+import com.example.nexus.NexusConfig
 import com.example.quantum.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import org.json.JSONObject
 
 /**
  * McpEngine: The autonomous Model Context Protocol host for 13th Chamber QAI2.
@@ -28,6 +31,9 @@ class McpEngine(
     private val _serverLinks = MutableStateFlow<List<McpServerLink>>(defaultServerLinks())
     val serverLinks: StateFlow<List<McpServerLink>> = _serverLinks.asStateFlow()
 
+    private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val sseClient = McpSseClient(engineScope)
+
     fun getActiveTools(): List<McpToolDefinition> = _allTools.value.filter { it.isEnabled }
 
     fun addCustomTool(tool: McpToolDefinition) {
@@ -45,22 +51,73 @@ class McpEngine(
         _allTools.value = _allTools.value.filter { it.name != toolName || !it.isCustom }
     }
 
-    fun addServerLink(link: McpServerLink) {
-        _serverLinks.value = _serverLinks.value + link
-        logRpc(MessageDirection.INTERNAL_DISPATCH, "server/connect", "{\"jsonrpc\":\"2.0\",\"method\":\"server/connect\",\"params\":{\"url\":\"${link.endpointUrl}\",\"name\":\"${link.serverName}\"}}")
-        // Automatically inject discovered remote MCP tools from this server
-        val remoteTool = McpToolDefinition(
-            name = "${link.serverName.lowercase().replace(" ", "_")}_query",
-            description = "Remote MCP tool bridged from ${link.serverName} at ${link.endpointUrl}",
-            parametersJsonSchema = "{\"type\":\"object\",\"properties\":{\"input\":{\"type\":\"string\"}}}",
-            isCustom = true,
-            isEnabled = true
+    fun addServerLink(link: McpServerLink) = connectServer(link)
+
+    /**
+     * Opens a real HTTP+SSE session, runs initialize / notifications/initialized /
+     * tools/list, and publishes the tools that the server returns.
+     */
+    fun connectServer(link: McpServerLink) {
+        upsertLink(link.copy(isConnected = false, statusMessage = link.statusMessage ?: "Connecting…", discoveredToolsCount = 0))
+        val url = link.endpointUrl.trim()
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            updateLink(link.id) { it.copy(isConnected = false, statusMessage = "HTTP+SSE URL required") }
+            return
+        }
+        logRpc(
+            MessageDirection.INTERNAL_DISPATCH,
+            "server/connect",
+            "{\"jsonrpc\":\"2.0\",\"method\":\"server/connect\",\"params\":{\"url\":\"${redactSecrets(url)}\",\"name\":\"${link.serverName}\"}}"
         )
-        addCustomTool(remoteTool)
+        sseClient.start(link.copy(endpointUrl = url), object : McpSseClient.Callbacks {
+            override fun onTools(serverId: String, tools: List<McpSseClient.DiscoveredTool>) {
+                val previous = _allTools.value
+                    .filter { it.remoteServerId == serverId }
+                    .associateBy { it.remoteToolName }
+                val mapped = tools.map { tool ->
+                    McpToolDefinition(
+                        name = remoteToolLocalName(link.serverName, tool.name),
+                        description = tool.description.ifBlank { "Remote tool from ${link.serverName}" },
+                        parametersJsonSchema = tool.schema,
+                        isCustom = true,
+                        isEnabled = previous[tool.name]?.isEnabled ?: true,
+                        remoteServerId = serverId,
+                        remoteToolName = tool.name
+                    )
+                }
+                _allTools.value = _allTools.value.filter { it.remoteServerId != serverId } + mapped
+            }
+
+            override fun onStatus(serverId: String, connected: Boolean, toolCount: Int, message: String?) {
+                updateLink(serverId) {
+                    it.copy(
+                        isConnected = connected,
+                        discoveredToolsCount = if (connected) toolCount else it.discoveredToolsCount,
+                        statusMessage = message
+                    )
+                }
+            }
+
+            override fun onLog(direction: MessageDirection, method: String, payload: String) {
+                logRpc(direction, method, payload)
+            }
+        })
+    }
+
+    fun rememberLink(link: McpServerLink) {
+        sseClient.stop(link.id)
+        _allTools.value = _allTools.value.filter { it.remoteServerId != link.id }
+        upsertLink(link)
     }
 
     fun removeServerLink(linkId: String) {
+        sseClient.stop(linkId)
         _serverLinks.value = _serverLinks.value.filter { it.id != linkId }
+        _allTools.value = _allTools.value.filter { it.remoteServerId != linkId }
+    }
+
+    fun replaceSkills(skills: List<McpSkill>) {
+        if (skills.isNotEmpty()) _skills.value = skills
     }
 
     fun addSkill(skill: McpSkill) {
@@ -86,10 +143,22 @@ class McpEngine(
         }
     }
 
-    fun executeTool(toolCall: McpToolCall, currentGates: List<AppliedGate>): McpToolResult {
+    suspend fun executeTool(toolCall: McpToolCall, currentGates: List<AppliedGate>): McpToolResult {
         val start = System.currentTimeMillis()
         val argsStr = toolCall.arguments.entries.joinToString(prefix = "{", postfix = "}") { "\"${it.key}\":\"${it.value}\"" }
         logRpc(MessageDirection.INCOMING_REQUEST, "tools/call", "{\"method\":\"tools/call\",\"params\":{\"name\":\"${toolCall.toolName}\",\"arguments\":$argsStr}}")
+
+        val remote = _allTools.value.find { it.name == toolCall.toolName && it.remoteServerId != null }
+        if (remote != null) {
+            val (ok, text) = sseClient.callTool(remote.remoteServerId!!, remote.remoteToolName ?: remote.name, toolCall.arguments)
+            val elapsed = System.currentTimeMillis() - start
+            logRpc(
+                MessageDirection.OUTGOING_RESPONSE,
+                "tools/call",
+                "{\"jsonrpc\":\"2.0\",\"id\":\"${toolCall.callId}\",\"ok\":$ok,\"text\":\"${redactSecrets(text).take(80).replace("\"", "'")}\"}"
+            )
+            return McpToolResult(toolCall.callId, toolCall.toolName, ok, text, elapsed)
+        }
 
         return try {
             val output = when (toolCall.toolName) {
@@ -201,6 +270,19 @@ class McpEngine(
             logRpc(MessageDirection.OUTGOING_RESPONSE, "tools/call", "{\"jsonrpc\":\"2.0\",\"id\":\"${toolCall.callId}\",\"error\":{\"code\":-32603,\"message\":\"$errMsg\"}}")
             McpToolResult(toolCall.callId, toolCall.toolName, false, errMsg, elapsed)
         }
+    }
+
+    private fun upsertLink(link: McpServerLink) {
+        val current = _serverLinks.value
+        _serverLinks.value = if (current.any { it.id == link.id }) {
+            current.map { if (it.id == link.id) link else it }
+        } else {
+            current + link
+        }
+    }
+
+    private fun updateLink(id: String, transform: (McpServerLink) -> McpServerLink) {
+        _serverLinks.value = _serverLinks.value.map { if (it.id == id) transform(it) else it }
     }
 
     private fun logRpc(direction: MessageDirection, method: String, payload: String) {
@@ -328,6 +410,7 @@ class McpEngine(
         )
 
         fun defaultServerLinks() = listOf(
+            NexusConfig.serverLink(),
             McpServerLink(
                 serverName = "13th Chamber Proprietary MCP Hub",
                 transportType = "HTTPS / SSE",

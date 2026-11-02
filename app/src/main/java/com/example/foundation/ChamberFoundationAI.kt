@@ -3,6 +3,7 @@ package com.example.foundation
 import com.example.mcp.McpChatMessage
 import com.example.mcp.McpEngine
 import com.example.mcp.McpToolCall
+import com.example.mcp.McpToolDefinition
 import com.example.mcp.McpToolResult
 import com.example.mcp.MessageSender
 import com.example.memory.LongTermMemoryEntity
@@ -154,7 +155,45 @@ class ChamberFoundationAI(
         // S-Route superposition align
         calls.add(McpToolCall(toolName = "sroute_superposition_align", arguments = mapOf("query" to prompt.take(60), "temperature" to 2.4)))
 
+        for (tool in mcpEngine.getActiveTools()) {
+            if (tool.remoteServerId == null || !tool.isEnabled) continue
+            if (remoteToolMatches(s, tool)) {
+                calls.add(McpToolCall(toolName = tool.name, arguments = argumentsForRemoteTool(tool, prompt)))
+            }
+        }
+
         return calls.distinctBy { it.toolName }
+    }
+
+    private fun remoteToolMatches(prompt: String, tool: McpToolDefinition): Boolean {
+        val names = listOf(tool.name, tool.remoteToolName.orEmpty())
+            .map { it.lowercase() }
+            .filter { it.isNotBlank() }
+        if (names.any { prompt.contains(it) || prompt.contains(it.replace('_', ' ')) }) return true
+        val words = tool.description.lowercase().split(Regex("[^a-z0-9]+")).filter { it.length > 5 }
+        return words.count { prompt.contains(it) } >= 2
+    }
+
+    private fun argumentsForRemoteTool(tool: McpToolDefinition, prompt: String): Map<String, Any?> {
+        val schema = runCatching { JSONObject(tool.parametersJsonSchema) }.getOrNull()
+        val props = schema?.optJSONObject("properties") ?: return mapOf("input" to prompt)
+        if (props.length() == 0) return mapOf("input" to prompt)
+        val preferred = listOf("query", "input", "prompt", "text", "message", "content", "q")
+            .firstOrNull { props.has(it) }
+        if (preferred != null) return mapOf(preferred to prompt)
+        val args = mutableMapOf<String, Any?>()
+        val keys = props.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val type = props.optJSONObject(key)?.optString("type") ?: "string"
+            args[key] = when (type) {
+                "integer" -> 0
+                "number" -> 0.0
+                "boolean" -> false
+                else -> prompt
+            }
+        }
+        return args
     }
 
     private fun handleCircuitIntents(prompt: String, currentGates: List<AppliedGate>): List<AppliedGate>? {

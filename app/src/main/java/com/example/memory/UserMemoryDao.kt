@@ -76,4 +76,7 @@ interface UserMemoryDao {
 
     @Query("UPDATE long_term_memories SET recallCount = recallCount + 1, lastRecalledAt = :timestamp WHERE memoryId = :memoryId")
     suspend fun incrementRecall(memoryId: String, timestamp: Long = System.currentTimeMillis())
+
+    @Query("UPDATE long_term_memories SET remoteId = :remoteId, syncedAt = :syncedAt WHERE memoryId = :memoryId")
+    suspend fun markMemorySynced(memoryId: String, remoteId: String?, syncedAt: Long)
 }

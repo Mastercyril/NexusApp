@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
@@ -24,6 +26,7 @@ class UserMemoryRepository(
 
     private val _activeUserId = MutableStateFlow("user_lead_joseph")
     val activeUserId: StateFlow<String> = _activeUserId.asStateFlow()
+    private val seedMutex = Mutex()
 
     init {
         scope.launch {
@@ -31,7 +34,7 @@ class UserMemoryRepository(
         }
     }
 
-    suspend fun ensureInitialSeedData() = withContext(Dispatchers.IO) {
+    suspend fun ensureInitialSeedData() = seedMutex.withLock { withContext(Dispatchers.IO) {
         if (dao.getProfileCount() == 0) {
             // Seed Profile 1: 13th Chamber Lead Architect
             val leadUser = UserProfileEntity(
@@ -176,6 +179,7 @@ class UserMemoryRepository(
             _activeUserId.value = active.userId
         }
     }
+    }
 
     fun getMemoriesForUser(userId: String): Flow<List<LongTermMemoryEntity>> {
         return dao.getMemoriesForUser(userId)
@@ -216,6 +220,22 @@ class UserMemoryRepository(
         if (remaining.isNotEmpty() && _activeUserId.value == userId) {
             switchActiveUser(remaining.first().userId)
         }
+    }
+
+    suspend fun activeProfileOnce(): UserProfileEntity? = withContext(Dispatchers.IO) {
+        dao.getActiveProfileOnce()
+    }
+
+    suspend fun listMemories(userId: String): List<LongTermMemoryEntity> = withContext(Dispatchers.IO) {
+        dao.getMemoriesForUserList(userId)
+    }
+
+    suspend fun markMemorySynced(memoryId: String, remoteId: String?, syncedAt: Long) = withContext(Dispatchers.IO) {
+        dao.markMemorySynced(memoryId, remoteId, syncedAt)
+    }
+
+    suspend fun upsertMemories(memories: List<LongTermMemoryEntity>) = withContext(Dispatchers.IO) {
+        for (memory in memories) dao.insertMemory(memory)
     }
 
     suspend fun storeMemory(
