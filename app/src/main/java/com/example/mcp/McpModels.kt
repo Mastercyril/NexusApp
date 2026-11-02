@@ -9,7 +9,9 @@ data class McpToolDefinition(
     val parametersJsonSchema: String,
     val isCustom: Boolean = false,
     val isEnabled: Boolean = true,
-    val customHandlerCode: String? = null
+    val customHandlerCode: String? = null,
+    val remoteServerId: String? = null,
+    val remoteToolName: String? = null
 )
 
 data class McpToolCall(
@@ -86,5 +88,11 @@ data class McpServerLink(
     val transportType: String = "HTTP / SSE",
     val endpointUrl: String,
     val isConnected: Boolean = true,
-    val discoveredToolsCount: Int = 3
-)
+    val discoveredToolsCount: Int = 3,
+    val bearerToken: String? = null,
+    val statusMessage: String? = null
+) {
+    override fun toString(): String {
+        return "McpServerLink(id=$id, serverName=$serverName, url=${redactSecrets(endpointUrl)}, connected=$isConnected, tools=$discoveredToolsCount)"
+    }
+}

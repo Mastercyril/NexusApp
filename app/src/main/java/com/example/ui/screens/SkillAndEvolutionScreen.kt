@@ -74,6 +74,7 @@ import com.example.evolution.IngestedArtifact
 import com.example.mcp.McpServerLink
 import com.example.mcp.McpSkill
 import com.example.mcp.McpToolDefinition
+import com.example.mcp.redactSecrets
 import com.example.ui.MainViewModel
 import com.example.ui.theme.*
 
@@ -609,9 +610,10 @@ fun SkillAndEvolutionScreen(viewModel: MainViewModel) {
 
     // Add MCP Server Link Dialog
     if (showAddServerDialog) {
-        var linkName by remember { mutableStateOf("") }
-        var linkUrl by remember { mutableStateOf("https://mcp.13thchamberllc.com/v1/sse") }
-        var linkTransport by remember { mutableStateOf("HTTPS / SSE") }
+        var linkName by remember { mutableStateOf("Nexus") }
+        var linkUrl by remember { mutableStateOf("https://quantumnexus-josephdougherty483-7465s-projects.vercel.app/api/mcp/sse") }
+        var linkTransport by remember { mutableStateOf("HTTP / SSE") }
+        var linkBearer by remember { mutableStateOf("") }
 
         AlertDialog(
             onDismissRequest = { showAddServerDialog = false },
@@ -634,8 +636,15 @@ fun SkillAndEvolutionScreen(viewModel: MainViewModel) {
                     OutlinedTextField(
                         value = linkTransport,
                         onValueChange = { linkTransport = it },
-                        label = { Text("Transport (SSE / HTTP / WebSocket)", fontSize = 11.sp) },
+                        label = { Text("Transport (HTTP / SSE)", fontSize = 11.sp) },
                         modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = linkBearer,
+                        onValueChange = { linkBearer = it },
+                        label = { Text("Authorization Bearer (optional, or use ?key=)", fontSize = 11.sp) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
                     )
                 }
             },
@@ -643,7 +652,7 @@ fun SkillAndEvolutionScreen(viewModel: MainViewModel) {
                 Button(
                     onClick = {
                         if (linkName.isNotBlank() && linkUrl.isNotBlank()) {
-                            viewModel.addMcpServerLink(linkName, linkUrl, linkTransport)
+                            viewModel.addMcpServerLink(linkName, linkUrl, linkTransport, linkBearer.ifBlank { null })
                             showAddServerDialog = false
                         }
                     },
@@ -832,10 +841,22 @@ fun McpServerLinkItem(
                 }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "${link.transportType} · ${link.endpointUrl}",
+                    text = "${link.transportType} · ${redactSecrets(link.endpointUrl)}",
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.sp,
                     color = TextMuted
+                )
+                Text(
+                    text = buildString {
+                        append("${link.discoveredToolsCount} tools")
+                        if (!link.statusMessage.isNullOrBlank()) {
+                            append(" · ")
+                            append(link.statusMessage)
+                        }
+                    },
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    color = if (link.isConnected) QuantumCyan else TextDim
                 )
             }
 
@@ -874,7 +895,7 @@ fun McpToolRegistryItem(
                         fontWeight = FontWeight.Bold,
                         color = QuantumCyan
                     )
-                    if (tool.isCustom) {
+                    if (tool.remoteServerId != null || tool.isCustom) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Box(
                             modifier = Modifier
@@ -882,7 +903,12 @@ fun McpToolRegistryItem(
                                 .background(ChipBackground)
                                 .padding(horizontal = 4.dp, vertical = 2.dp)
                         ) {
-                            Text("CUSTOM", fontSize = 8.sp, fontFamily = FontFamily.Monospace, color = QuantumIndigo)
+                            Text(
+                                if (tool.remoteServerId != null) "REMOTE" else "CUSTOM",
+                                fontSize = 8.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = QuantumIndigo
+                            )
                         }
                     }
                 }

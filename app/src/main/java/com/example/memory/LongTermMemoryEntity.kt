@@ -48,5 +48,7 @@ data class LongTermMemoryEntity(
     val source: String = "USER_DIRECT", // "USER_DIRECT", "AI_EXTRACTED", "CIRCUIT_LAB", "EVOLUTION_RAG"
     val recallCount: Int = 0,
     val createdAt: Long = System.currentTimeMillis(),
-    val lastRecalledAt: Long = System.currentTimeMillis()
+    val lastRecalledAt: Long = System.currentTimeMillis(),
+    val syncedAt: Long? = null,
+    val remoteId: String? = null
 )

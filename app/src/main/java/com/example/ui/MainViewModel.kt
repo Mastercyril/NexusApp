@@ -1,9 +1,14 @@
 package com.example.ui
 
 import android.app.Application
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import com.example.BuildConfig
 import com.example.evolution.ArtifactType
 import com.example.evolution.EvolutionEngine
@@ -27,7 +32,14 @@ import com.example.memory.UserProfileEntity
 import com.example.modelife.CyrilLinkManager
 import com.example.modelife.ModelifeGovernor
 import com.example.modelife.ModelifeState
+import com.example.nexus.NexusConfig
+import com.example.nexus.NexusCredentialStore
+import com.example.nexus.NexusSkillStore
+import com.example.nexus.NexusSyncClient
+import com.example.nexus.NexusSyncScheduler
 import com.example.quantum.*
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -92,13 +104,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _shotCount = MutableStateFlow(1024)
     val shotCount: StateFlow<Int> = _shotCount.asStateFlow()
 
+    private val nexusCredentials = NexusCredentialStore(application.applicationContext)
+
     private val _ibmToken = MutableStateFlow(
-        runCatching { BuildConfig.IBM_QUANTUM_TOKEN }.getOrDefault("").ifBlank { "Fr113JYkj0hT2yqwYjE2f1YJRPhQgjyvS3OiTdJ2ubn3" }
+        runCatching { BuildConfig.IBM_QUANTUM_TOKEN }.getOrDefault("")
     )
     val ibmToken: StateFlow<String> = _ibmToken.asStateFlow()
 
     private val _geminiApiKey = MutableStateFlow(runCatching { BuildConfig.GEMINI_API_KEY }.getOrDefault(""))
     val geminiApiKey: StateFlow<String> = _geminiApiKey.asStateFlow()
+
+    private val _nexusKey = MutableStateFlow(nexusCredentials.getKey())
+    val nexusKey: StateFlow<String> = _nexusKey.asStateFlow()
+
+    private val _nexusBrainEnabled = MutableStateFlow(nexusCredentials.isBrainEnabled())
+    val nexusBrainEnabled: StateFlow<Boolean> = _nexusBrainEnabled.asStateFlow()
+
+    private val _nexusSyncStatus = MutableStateFlow(NexusSkillStore.status(application.applicationContext))
+    val nexusSyncStatus: StateFlow<String> = _nexusSyncStatus.asStateFlow()
 
     // S-Route & Model Metrics
     private val _latestSRoute = MutableStateFlow(SRouteKernel.route("Universal Codex Q-Token"))
@@ -134,6 +157,55 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         runSimulation()
         loadHardwareBackends()
         observeActiveUserMemories()
+        bootstrapNexus()
+    }
+
+    private fun bootstrapNexus() {
+        val storedSkills = NexusSkillStore.load(getApplication())
+        if (storedSkills.isEmpty()) {
+            NexusSkillStore.save(getApplication(), mcpEngine.skills.value)
+        } else {
+            mcpEngine.replaceSkills(storedSkills)
+        }
+        reconnectNexus()
+        runCatching { NexusSyncScheduler.ensurePeriodic(getApplication()) }
+        runCatching { NexusSyncScheduler.enqueueNow(getApplication()) }
+        viewModelScope.launch {
+            try {
+                WorkManager.getInstance(getApplication())
+                    .getWorkInfosForUniqueWorkFlow(NexusSyncScheduler.IMMEDIATE_WORK)
+                    .collect { infos ->
+                        val info = infos.firstOrNull() ?: return@collect
+                        if (info.state == WorkInfo.State.SUCCEEDED || info.state == WorkInfo.State.FAILED) {
+                            val stored = NexusSkillStore.load(getApplication())
+                            if (stored.isNotEmpty()) mcpEngine.replaceSkills(stored)
+                            _nexusSyncStatus.value = NexusSkillStore.status(getApplication())
+                        }
+                    }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _nexusSyncStatus.value = "Sync scheduler unavailable"
+            }
+        }
+    }
+
+    private fun reconnectNexus() {
+        val key = _nexusKey.value.trim()
+        if (key.isBlank()) {
+            mcpEngine.rememberLink(NexusConfig.serverLink())
+            return
+        }
+        mcpEngine.connectServer(NexusConfig.serverLink(key))
+    }
+
+    private fun persistSkills() {
+        NexusSkillStore.save(getApplication(), mcpEngine.skills.value)
+    }
+
+    private fun requestSync() {
+        _nexusSyncStatus.value = "Sync queued"
+        runCatching { NexusSyncScheduler.enqueueNow(getApplication()) }
     }
 
     private fun observeActiveUserMemories() {
@@ -177,6 +249,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setGeminiApiKey(key: String) {
         _geminiApiKey.value = key
+    }
+
+    fun setNexusKey(key: String) {
+        val trimmed = key.trim()
+        nexusCredentials.setKey(trimmed)
+        _nexusKey.value = trimmed
+        reconnectNexus()
+        requestSync()
+    }
+
+    fun setNexusBrainEnabled(enabled: Boolean) {
+        nexusCredentials.setBrainEnabled(enabled)
+        _nexusBrainEnabled.value = enabled
     }
 
     fun selectBackend(backend: QuantumBackendInfo) {
@@ -287,12 +372,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val currentUserId = activeProfile.value?.userId ?: "user_lead_joseph"
 
                 // 1. Check for auto-extracted facts/preferences in the user prompt
-                userMemoryRepo.autoExtractMemoryFromPrompt(userText, currentUserId)
+                val extracted = userMemoryRepo.autoExtractMemoryFromPrompt(userText, currentUserId)
+                if (extracted != null) requestSync()
 
                 // 2. Query relevant user long-term memories matching this prompt
                 val relevantMemories = userMemoryRepo.queryRelevantMemories(currentUserId, userText, 3)
 
-                val response = foundationAI.generateMcpResponse(
+                val nexusReply = askNexusBrain(currentUserId)
+                val response = if (nexusReply != null) {
+                    McpChatMessage(
+                        sender = MessageSender.QAI_FOUNDATION_AI,
+                        text = nexusReply,
+                        sRouteWinner = sroute.winner.name,
+                        qasScore = sroute.qas
+                    )
+                } else foundationAI.generateMcpResponse(
                     prompt = userText,
                     conversationHistory = _chatMessages.value,
                     currentGates = _appliedGates.value,
@@ -357,6 +451,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 tags = tags,
                 source = "USER_DIRECT"
             )
+            requestSync()
             modelifeGovernor.recordManualEpisode("MEMORY-STORE", "Stored memory '$title' under ${category.name}")
         }
     }
@@ -403,6 +498,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 qasScore = lastAi?.qasScore ?: 0.95,
                 source = "AI_EXTRACTED"
             )
+            requestSync()
         }
     }
 
@@ -429,12 +525,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             isEnabled = true
         )
         mcpEngine.addSkill(skill)
+        persistSkills()
         modelifeGovernor.recordManualEpisode("SKILL-ADD", "Added skill '$name' under $category")
     }
 
-    fun toggleSkill(skillId: String) = mcpEngine.toggleSkill(skillId)
-    fun removeSkill(skillId: String) = mcpEngine.removeSkill(skillId)
-    fun improveSkill(skillId: String) = mcpEngine.improveSkillProficiency(skillId)
+    fun toggleSkill(skillId: String) {
+        mcpEngine.toggleSkill(skillId)
+        persistSkills()
+    }
+
+    fun removeSkill(skillId: String) {
+        mcpEngine.removeSkill(skillId)
+        persistSkills()
+    }
+
+    fun improveSkill(skillId: String) {
+        mcpEngine.improveSkillProficiency(skillId)
+        persistSkills()
+    }
 
     fun addCustomMcpTool(name: String, description: String, schema: String) {
         val tool = McpToolDefinition(
@@ -451,16 +559,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleMcpTool(name: String) = mcpEngine.toggleTool(name)
     fun removeCustomMcpTool(name: String) = mcpEngine.removeCustomTool(name)
 
-    fun addMcpServerLink(name: String, url: String, transport: String) {
+    fun addMcpServerLink(name: String, url: String, transport: String, bearerToken: String? = null) {
+        val trimmedBearer = bearerToken?.trim().orEmpty().ifBlank { null }
         val link = McpServerLink(
             serverName = name,
-            endpointUrl = url,
-            transportType = transport,
-            isConnected = true,
-            discoveredToolsCount = 3
+            endpointUrl = url.trim(),
+            transportType = transport.ifBlank { "HTTP / SSE" },
+            isConnected = false,
+            discoveredToolsCount = 0,
+            bearerToken = trimmedBearer
         )
         mcpEngine.addServerLink(link)
-        modelifeGovernor.recordManualEpisode("MCP-LINK", "Connected external MCP Server '$name' ($url)")
+        modelifeGovernor.recordManualEpisode("MCP-LINK", "Connecting MCP server '$name'")
     }
 
     fun removeMcpServerLink(id: String) = mcpEngine.removeServerLink(id)
@@ -519,6 +629,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             modelifeGovernor.updateQas(0.962)
             modelifeGovernor.recordManualEpisode("VQE-TRAIN", "Completed VQE parameter optimization cycle (Gate PASS, loss=0.0084)")
         }
+    }
+
+    private suspend fun askNexusBrain(userId: String): String? {
+        if (!_nexusBrainEnabled.value) return null
+        val key = _nexusKey.value.trim()
+        if (key.isBlank()) return null
+        if (!isOnline()) return null
+        val messages = JSONArray()
+        for (message in _chatMessages.value.takeLast(20)) {
+            val role = when (message.sender) {
+                MessageSender.USER -> "user"
+                MessageSender.SYSTEM_MCP_HOST -> "system"
+                MessageSender.QAI_FOUNDATION_AI -> "assistant"
+            }
+            messages.put(JSONObject().put("role", role).put("content", message.text))
+        }
+        return try {
+            NexusSyncClient(key).chat(userId, messages)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun isOnline(): Boolean {
+        val cm = getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
     override fun onCleared() {

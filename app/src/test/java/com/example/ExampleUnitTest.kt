@@ -87,7 +87,7 @@ class ExampleUnitTest {
             toolName = "sroute_superposition_align",
             arguments = mapOf("query" to "test query", "temperature" to 2.4)
         )
-        val res = engine.executeTool(call, emptyList())
+        val res = kotlinx.coroutines.runBlocking { engine.executeTool(call, emptyList()) }
         assertTrue(res.isSuccess)
         assertTrue(res.outputText.contains("S-Route Winner"))
     }
