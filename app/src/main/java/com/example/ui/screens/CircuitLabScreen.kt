@@ -135,6 +135,11 @@ fun CircuitLabScreen(viewModel: MainViewModel) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(
                             listOf(
+                                "cancer_test9" to "🧬 Cancer Test 9 (5Q Torino d5olgt)",
+                                "cancer_test10" to "💉 Cancer Test 10 (Targeted Triple)",
+                                "cancer_test7" to "🧠 Cancer Test 7 GBM (37.4% GEL)",
+                                "endo_hsd17b1" to "🧪 Endo HSD17B1 VQE (16Q)",
+                                "endo_ghz" to "🔬 Endo 40Q GHZ Network",
                                 "codex_phase5" to "Universal Codex Phase 5 (8Q)",
                                 "torino_348x" to "Torino 348x Error Suppression (Job d5087)",
                                 "torino_481x" to "Torino 481x Speedup (Job d529j)",

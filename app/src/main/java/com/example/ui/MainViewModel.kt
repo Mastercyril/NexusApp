@@ -142,6 +142,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _stockResult = MutableStateFlow(DomainEngines.runFinancialQaoa(0.5))
     val stockResult: StateFlow<QuantumPortfolioResult> = _stockResult.asStateFlow()
 
+    // 13th Chamber Drug Discovery State (Cancer Tests 7, 9, 10 & Endometriosis VQE)
+    private val _cancerTestResult = MutableStateFlow(DrugDiscoveryEngine.runCancerDrugSimulation("TEST_9"))
+    val cancerTestResult: StateFlow<CancerDrugTestResult> = _cancerTestResult.asStateFlow()
+
+    private val _endometriosisResult = MutableStateFlow(DrugDiscoveryEngine.runEndometriosisDiscovery())
+    val endometriosisResult: StateFlow<EndometriosisDiscoveryResult> = _endometriosisResult.asStateFlow()
+
+    val codexLemmas: List<CodexFluidTransportLemma> = DrugDiscoveryEngine.getUniversalCodexTransportLemmas()
+
+    fun runCancerDrugSimulation(testId: String) {
+        val result = DrugDiscoveryEngine.runCancerDrugSimulation(testId)
+        _cancerTestResult.value = result
+        // Also auto-load the corresponding quantum circuit into simulator pipeline
+        when (testId.uppercase()) {
+            "TEST_7", "GBM" -> setPresetCircuit("cancer_test7")
+            "TEST_10", "INTERVENTION" -> setPresetCircuit("cancer_test10")
+            else -> setPresetCircuit("cancer_test9")
+        }
+    }
+
+    fun runEndometriosisDiscovery() {
+        val result = DrugDiscoveryEngine.runEndometriosisDiscovery()
+        _endometriosisResult.value = result
+    }
+
     // Skill Mode, MCP Link, and Evolution Flows
     val modelifeState: StateFlow<ModelifeState> = modelifeGovernor.state
     val rpcMessages: StateFlow<List<McpJsonRpcMessage>> = mcpEngine.rpcMessages
@@ -314,6 +339,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setPresetCircuit(preset: String) {
         _appliedGates.value = when (preset) {
+            "cancer_test9", "Cancer Test 9 (5Q Torino d5olgt)" -> ChamberProprietaryStack.buildCancerTest9Circuit()
+            "cancer_test7", "Cancer Test 7 GBM (37.4% GEL)" -> ChamberProprietaryStack.buildCancerTest7ViableCureCircuit()
+            "cancer_test10", "Cancer Test 10 (Targeted Triple)" -> ChamberProprietaryStack.buildCancerTest10Circuit()
+            "endo_hsd17b1", "Endo HSD17B1 VQE (16Q)" -> ChamberProprietaryStack.buildEndometriosisHsd17b1Circuit()
+            "endo_ghz", "Endo 40Q GHZ Network" -> ChamberProprietaryStack.buildEndometriosisMultiTargetCircuit()
             "codex_phase5" -> ChamberProprietaryStack.buildUniversalCodexPhase5Circuit()
             "linked_qsam" -> ChamberProprietaryStack.buildLinkedQsamCircuit()
             "qels_multi" -> ChamberProprietaryStack.buildQelsMultiEquationCircuit()

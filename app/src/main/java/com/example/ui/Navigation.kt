@@ -60,7 +60,7 @@ enum class AppDestination(val route: String, val title: String, val icon: ImageV
     CIRCUIT("circuit", "Circuit", Icons.Default.Memory),
     MEMORY("memory", "Memory", Icons.Default.Psychology),
     CYRIL("cyril", "Cyril Link", Icons.Default.Mic),
-    DOMAINS("domains", "Bio & Mkts", Icons.Default.Analytics),
+    DOMAINS("domains", "Drug Discovery", Icons.Default.Analytics),
     SKILLS("skills", "Skills & MCP", Icons.Default.School),
     INSPECTOR("inspector", "Inspector", Icons.Default.Terminal)
 }
@@ -226,7 +226,7 @@ fun ScreenContent(
         AppDestination.CIRCUIT -> CircuitLabScreen(viewModel = viewModel)
         AppDestination.MEMORY -> UserMemoryScreen(viewModel = viewModel)
         AppDestination.CYRIL -> CyrilLinkScreen(viewModel = viewModel)
-        AppDestination.DOMAINS -> DomainsScreen(viewModel = viewModel)
+        AppDestination.DOMAINS -> DomainsScreen(viewModel = viewModel, onNavigateToCircuit = { onNavigate(AppDestination.CIRCUIT) })
         AppDestination.SKILLS -> SkillAndEvolutionScreen(viewModel = viewModel)
         AppDestination.INSPECTOR -> McpInspectorScreen(viewModel = viewModel)
     }

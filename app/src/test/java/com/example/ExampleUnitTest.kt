@@ -91,4 +91,39 @@ class ExampleUnitTest {
         assertTrue(res.isSuccess)
         assertTrue(res.outputText.contains("S-Route Winner"))
     }
+
+    @Test
+    fun testCancerDrugDiscoveryPipeline() {
+        val test9 = DrugDiscoveryEngine.runCancerDrugSimulation("TEST_9")
+        assertEquals("00110", test9.dominantBitstring)
+        assertEquals(4.98, test9.gelScorePercent, 0.05)
+        assertTrue(test9.efficacyClassification.contains("LOW EFFICACY"))
+        assertEquals(3, test9.decodedDomains.size)
+        assertEquals("32M-CA-001", test9.patientProfile.subjectId)
+
+        val test7 = DrugDiscoveryEngine.runCancerDrugSimulation("TEST_7")
+        assertEquals("11001", test7.dominantBitstring)
+        assertEquals(37.40, test7.gelScorePercent, 0.05)
+        assertTrue(test7.efficacyClassification.contains("VIABLE CURE"))
+
+        val test10 = DrugDiscoveryEngine.runCancerDrugSimulation("TEST_10")
+        assertEquals("11001", test10.dominantBitstring)
+        assertTrue(test10.gelScorePercent > 40.0)
+        assertTrue(test10.efficacyClassification.contains("OPTIMIZED RESPONSE"))
+    }
+
+    @Test
+    fun testEndometriosisVqeAndCodexLemmas() {
+        val endo = DrugDiscoveryEngine.runEndometriosisDiscovery()
+        assertEquals(5, endo.targets.size)
+        assertEquals(3, endo.leadCandidates.size)
+        assertEquals(2.781, endo.chshBellTestScore, 0.001)
+        assertEquals(641, endo.totalCoordinatedQubits)
+        assertEquals(40, endo.ghzStateQubitWidth)
+
+        val lemmas = DrugDiscoveryEngine.getUniversalCodexTransportLemmas()
+        assertEquals(10, lemmas.size)
+        assertEquals("QSAM Gravitational Phase Vorticity Mapping", lemmas[0].name)
+        assertTrue(lemmas[0].mathematicalFormula.contains("cosmo"))
+    }
 }
