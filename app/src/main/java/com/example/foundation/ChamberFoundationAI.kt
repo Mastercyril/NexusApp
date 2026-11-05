@@ -57,7 +57,7 @@ class ChamberFoundationAI(
         val sroute = SRouteKernel.route(prompt, temperature)
 
         // Step 2: Determine necessary MCP Tool Invocations based on prompt context
-        val toolCallsToRun = planMcpTools(prompt, currentGates)
+        val toolCallsToRun = planMcpTools(prompt, currentGates, activeUserProfile?.userId)
         val toolResults = mutableListOf<McpToolResult>()
 
         for (tc in toolCallsToRun) {
@@ -92,7 +92,11 @@ class ChamberFoundationAI(
         )
     }
 
-    private fun planMcpTools(prompt: String, currentGates: List<AppliedGate>): List<McpToolCall> {
+    private fun planMcpTools(
+        prompt: String,
+        currentGates: List<AppliedGate>,
+        activeUserId: String?
+    ): List<McpToolCall> {
         val s = prompt.lowercase()
         val calls = mutableListOf<McpToolCall>()
 
@@ -158,7 +162,7 @@ class ChamberFoundationAI(
         for (tool in mcpEngine.getActiveTools()) {
             if (tool.remoteServerId == null || !tool.isEnabled) continue
             if (remoteToolMatches(s, tool)) {
-                calls.add(McpToolCall(toolName = tool.name, arguments = argumentsForRemoteTool(tool, prompt)))
+                calls.add(McpToolCall(toolName = tool.name, arguments = argumentsForRemoteTool(tool, prompt, activeUserId)))
             }
         }
 
@@ -174,26 +178,34 @@ class ChamberFoundationAI(
         return words.count { prompt.contains(it) } >= 2
     }
 
-    private fun argumentsForRemoteTool(tool: McpToolDefinition, prompt: String): Map<String, Any?> {
+    internal fun argumentsForRemoteTool(
+        tool: McpToolDefinition,
+        prompt: String,
+        activeUserId: String?
+    ): Map<String, Any?> {
+        val normalizedUser = com.example.nexus.NexusUserId.normalize(activeUserId)
+        if (remoteToolIs(tool, "memory_search")) {
+            return linkedMapOf("user" to normalizedUser, "query" to prompt)
+        }
+        if (remoteToolIs(tool, "memory_save")) {
+            return linkedMapOf("user" to normalizedUser, "summary" to prompt)
+        }
         val schema = runCatching { JSONObject(tool.parametersJsonSchema) }.getOrNull()
         val props = schema?.optJSONObject("properties") ?: return mapOf("input" to prompt)
         if (props.length() == 0) return mapOf("input" to prompt)
-        val preferred = listOf("query", "input", "prompt", "text", "message", "content", "q")
-            .firstOrNull { props.has(it) }
-        if (preferred != null) return mapOf(preferred to prompt)
-        val args = mutableMapOf<String, Any?>()
-        val keys = props.keys()
-        while (keys.hasNext()) {
-            val key = keys.next()
-            val type = props.optJSONObject(key)?.optString("type") ?: "string"
-            args[key] = when (type) {
-                "integer" -> 0
-                "number" -> 0.0
-                "boolean" -> false
-                else -> prompt
-            }
+        val args = linkedMapOf<String, Any?>()
+        if (props.has("user")) args["user"] = normalizedUser
+        val textKey = listOf("prompt", "query", "summary", "text").firstOrNull { key ->
+            props.has(key) && props.optJSONObject(key)?.has("enum") != true
         }
+        if (textKey != null) args[textKey] = prompt
         return args
+    }
+
+    private fun remoteToolIs(tool: McpToolDefinition, expected: String): Boolean {
+        return listOfNotNull(tool.remoteToolName, tool.name).any { raw ->
+            raw.substringAfterLast("__").substringAfterLast("/").equals(expected, ignoreCase = true)
+        }
     }
 
     private fun handleCircuitIntents(prompt: String, currentGates: List<AppliedGate>): List<AppliedGate>? {

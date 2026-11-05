@@ -283,4 +283,28 @@ class UserMemoryAndProprietaryStackTest {
         assertEquals(99L, merged.syncedAt)
         assertTrue(merged.content.contains("extra"))
     }
+
+    @Test
+    fun testRecallFindsIngestedFactPieces() = runBlocking {
+        repository.ensureInitialSeedData()
+        val stored = repository.storeFactPiece(
+            userId = "user_lead_joseph",
+            topic = "notes.md",
+            content = "The xylophonequantum constant is stored in this rag piece for later recall.",
+            typeTag = "zip"
+        )
+        assertEquals("fact", stored.category)
+        assertEquals("notes.md", stored.title)
+        assertEquals("rag,zip", stored.tags)
+        assertNull(stored.remoteId)
+        assertNull(stored.syncedAt)
+
+        val pushed = memoryToPushJson(stored)
+        assertEquals("fact", pushed.getString("kind"))
+        assertEquals("notes.md", pushed.getString("topic"))
+        assertTrue(pushed.getString("summary").contains("xylophonequantum"))
+
+        val recalled = repository.queryRelevantMemories("user_lead_joseph", "what is xylophonequantum", 3)
+        assertTrue(recalled.any { it.memoryId == stored.memoryId && it.content.contains("xylophonequantum") })
+    }
 }

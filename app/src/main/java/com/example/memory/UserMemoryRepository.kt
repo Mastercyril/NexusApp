@@ -238,6 +238,34 @@ class UserMemoryRepository(
         for (memory in memories) dao.insertMemory(memory)
     }
 
+    /**
+     * Persists one RAG piece for the active user. `category` is the sync kind
+     * `fact`, `title` is the file name, and a null `remoteId` marks it unsynced.
+     */
+    suspend fun storeFactPiece(
+        userId: String,
+        topic: String,
+        content: String,
+        typeTag: String
+    ): LongTermMemoryEntity = withContext(Dispatchers.IO) {
+        val tag = typeTag.lowercase().trim().ifBlank { "file" }
+        val memory = LongTermMemoryEntity(
+            memoryId = "mem_" + UUID.randomUUID().toString().take(8),
+            userId = userId,
+            category = "fact",
+            title = topic.trim().ifBlank { "upload" },
+            content = content,
+            tags = listOf("rag", tag).distinct().joinToString(","),
+            qasScore = 0.9,
+            source = "EVOLUTION_RAG",
+            createdAt = System.currentTimeMillis(),
+            remoteId = null,
+            syncedAt = null
+        )
+        dao.insertMemory(memory)
+        memory
+    }
+
     suspend fun storeMemory(
         userId: String,
         category: MemoryCategory,
@@ -281,9 +309,11 @@ class UserMemoryRepository(
         val queryTokens = query.lowercase().split(Regex("[\\s,;.!?:()]+")).filter { it.length > 2 }
         if (queryTokens.isEmpty()) return@withContext allUserMemories.take(topK)
 
+        val phrase = query.trim().lowercase()
         val scored = allUserMemories.map { memory ->
             var score = 0.0
-            val textPool = "${memory.title} ${memory.content} ${memory.tags}".lowercase()
+            val textPool = "${memory.title} ${memory.content} ${memory.tags} ${memory.category}".lowercase()
+            if (phrase.length > 2 && textPool.contains(phrase)) score += 3.0
             for (tok in queryTokens) {
                 if (textPool.contains(tok)) {
                     score += 1.0

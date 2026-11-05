@@ -34,28 +34,23 @@ class NexusSyncClient(
         .create(NexusApi::class.java)
 
     suspend fun pull(user: String, since: String?): JSONObject {
-        val response = api.pullSync(apiKey, user, since?.ifBlank { null })
-        return parse(response, "GET /api/sync")
+        val normalized = NexusUserId.normalize(user)
+        val response = api.pullSync(apiKey, normalized, since?.ifBlank { null })
+        return parseForUser(response, "GET /api/sync", normalized)
     }
 
     suspend fun push(user: String, since: String?, memories: JSONArray, skills: JSONArray): JSONObject {
-        val body = JSONObject()
-            .put("user", user)
-            .put("source", NexusConfig.SOURCE_ANDROID)
-        if (!since.isNullOrBlank()) body.put("since", since)
-        body.put("memories", memories)
-        body.put("skills", skills)
+        val normalized = NexusUserId.normalize(user)
+        val body = nexusPushBody(normalized, since, memories, skills)
         val response = api.pushSync(apiKey, body.toString().toRequestBody(JSON_MEDIA))
-        return parse(response, "POST /api/sync")
+        return parseForUser(response, "POST /api/sync", normalized)
     }
 
     suspend fun chat(user: String, messages: JSONArray): String {
-        val body = JSONObject()
-            .put("source", NexusConfig.SOURCE_ANDROID)
-            .put("user", user)
-            .put("messages", messages)
+        val normalized = NexusUserId.normalize(user)
+        val body = nexusChatBody(normalized, messages)
         val response = api.chat(apiKey, body.toString().toRequestBody(JSON_MEDIA))
-        val json = parse(response, "POST /api/chat")
+        val json = parseForUser(response, "POST /api/chat", normalized)
         if (json.has("ok") && !json.optBoolean("ok", true) && json.optString("reply").isBlank()) {
             throw IOException(json.optString("error", "Nexus brain rejected the request").take(180))
         }
@@ -65,6 +60,12 @@ class NexusSyncClient(
             throw IOException(json.optString("error", "Nexus brain returned an empty reply").take(180))
         }
         return reply
+    }
+
+    private fun parseForUser(response: Response<ResponseBody>, label: String, normalizedUser: String): JSONObject {
+        val json = parse(response, label)
+        requireMatchingUser(json, normalizedUser)
+        return json
     }
 
     private fun parse(response: Response<ResponseBody>, label: String): JSONObject {
