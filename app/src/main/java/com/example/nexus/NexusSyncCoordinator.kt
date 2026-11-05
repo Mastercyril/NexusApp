@@ -5,6 +5,7 @@ import com.example.memory.UserMemoryRepository
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.IOException
 
 /**
@@ -32,14 +33,26 @@ class NexusSyncCoordinator(private val context: Context) {
         val skills = NexusSkillStore.load(appContext)
         val since = NexusSkillStore.since(appContext, user.userId)
         val unsynced = memories.filter { it.remoteId.isNullOrBlank() }
-        val memoryJson = JSONArray()
-        unsynced.forEach { memoryJson.put(memoryToPushJson(it)) }
         val skillJson = JSONArray()
         skills.filter { it.isEnabled }.forEach { skillJson.put(skillToPushJson(it)) }
 
         val client = NexusSyncClient(key)
+        var rejectedCount = 0
         val response = try {
-            client.push(user.userId, since, memoryJson, skillJson)
+            var lastPage = JSONObject()
+            val pages = memoryPushPages(unsynced)
+            for (batch in pages) {
+                val memoryJson = JSONArray()
+                batch.forEach { memoryJson.put(memoryToPushJson(it)) }
+                val page = client.push(user.userId, since, memoryJson, skillJson)
+                if (page.has("ok") && !page.optBoolean("ok", false)) {
+                    throw IOException(page.optString("error", "Nexus sync was rejected").take(160))
+                }
+                markPushedMemories(repo, page, System.currentTimeMillis())
+                rejectedCount += countRejected(page)
+                lastPage = page
+            }
+            lastPage
         } catch (e: NexusSyncClient.AuthRejectedException) {
             val message = "Nexus key was rejected"
             NexusSkillStore.setStatus(appContext, message)
@@ -49,24 +62,8 @@ class NexusSyncCoordinator(private val context: Context) {
             NexusSkillStore.setStatus(appContext, message)
             throw e
         }
-        if (response.has("ok") && !response.optBoolean("ok", false)) {
-            val message = response.optString("error", "Nexus sync was rejected").take(160)
-            NexusSkillStore.setStatus(appContext, message)
-            throw IOException(message)
-        }
 
         val syncedAt = System.currentTimeMillis()
-        val pushedMemories = response.optJSONObject("pushed")?.optJSONArray("memories")
-        if (pushedMemories != null) {
-            for (i in 0 until pushedMemories.length()) {
-                val item = pushedMemories.optJSONObject(i) ?: continue
-                val clientId = item.optString("client_id")
-                if (clientId.isBlank()) continue
-                val remoteId = item.optString("id").ifBlank { null }
-                repo.markMemorySynced(clientId, remoteId, syncedAt)
-            }
-        }
-
         val pull = if (response.has("pull") || response.has("memories") || response.has("skills")) {
             pullSection(response)
         } else {
@@ -89,12 +86,6 @@ class NexusSyncCoordinator(private val context: Context) {
 
         val now = response.optString("now").ifBlank { pull.optString("now") }
         if (now.isNotBlank()) NexusSkillStore.setSince(appContext, user.userId, now)
-        val rejected = response.optJSONObject("pushed")?.opt("rejected")
-        val rejectedCount = when (rejected) {
-            is JSONArray -> rejected.length()
-            is Number -> rejected.toInt()
-            else -> 0
-        }
         val message = buildString {
             append("Synced")
             if (now.isNotBlank()) append(" ").append(now)
@@ -103,6 +94,26 @@ class NexusSyncCoordinator(private val context: Context) {
         }
         NexusSkillStore.setStatus(appContext, message)
         message
+    }
+
+    private suspend fun markPushedMemories(repo: UserMemoryRepository, response: JSONObject, syncedAt: Long) {
+        val pushedMemories = response.optJSONObject("pushed")?.optJSONArray("memories") ?: return
+        for (i in 0 until pushedMemories.length()) {
+            val item = pushedMemories.optJSONObject(i) ?: continue
+            val clientId = item.optString("client_id")
+            if (clientId.isBlank()) continue
+            val remoteId = item.optString("id").ifBlank { null }
+            repo.markMemorySynced(clientId, remoteId, syncedAt)
+        }
+    }
+
+    private fun countRejected(response: JSONObject): Int {
+        val rejected = response.optJSONObject("pushed")?.opt("rejected")
+        return when (rejected) {
+            is JSONArray -> rejected.length()
+            is Number -> rejected.toInt()
+            else -> 0
+        }
     }
 
     companion object {

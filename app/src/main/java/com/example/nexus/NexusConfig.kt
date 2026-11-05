@@ -12,7 +12,7 @@ object NexusConfig {
     const val SSE_URL = "https://quantumnexus-josephdougherty483-7465s-projects.vercel.app/api/mcp/sse"
     const val SERVER_ID = "nexus"
     const val SERVER_NAME = "Nexus"
-    const val CLIENT_VERSION = "1.1"
+    const val CLIENT_VERSION = "1.2"
     const val SOURCE_ANDROID = "android"
 
     fun serverLink(bearer: String? = null): McpServerLink {

@@ -13,6 +13,7 @@ import com.example.BuildConfig
 import com.example.evolution.ArtifactType
 import com.example.evolution.EvolutionEngine
 import com.example.evolution.IngestedArtifact
+import com.example.evolution.IngestedPiece
 import com.example.evolution.TrainingProgress
 import com.example.foundation.ChamberEntity
 import com.example.foundation.ChamberFoundationAI
@@ -579,20 +580,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun ingestFile(uri: Uri) {
         viewModelScope.launch {
-            evolutionEngine.ingestFromUri(uri)
+            val result = evolutionEngine.ingestFromUri(uri)
+            saveIngestedPieces(result.pieces)
         }
     }
 
     fun ingestImage(uri: Uri) {
         viewModelScope.launch {
-            evolutionEngine.ingestImage(uri)
+            val result = evolutionEngine.ingestImage(uri)
+            saveIngestedPieces(result.pieces)
         }
     }
 
     fun ingestTextSnippet(name: String, content: String, type: ArtifactType) {
         viewModelScope.launch {
-            evolutionEngine.ingestTextOrData(name, content, type)
+            val result = evolutionEngine.ingestTextOrData(name, content, type, pasted = true)
+            saveIngestedPieces(result.pieces)
         }
+    }
+
+    private suspend fun saveIngestedPieces(pieces: List<IngestedPiece>) {
+        userMemoryRepo.ensureInitialSeedData()
+        val userId = activeProfile.value?.userId
+            ?: userMemoryRepo.activeProfileOnce()?.userId
+            ?: "user_lead_joseph"
+        for (piece in pieces) {
+            if (piece.content.isEmpty()) continue
+            userMemoryRepo.storeFactPiece(
+                userId = userId,
+                topic = piece.topic,
+                content = piece.content,
+                typeTag = piece.typeTag
+            )
+        }
+        persistSkills()
+        requestSync()
     }
 
     // --- ANALOG VQE TRAINER FOR SKILL REFINEMENT ---
