@@ -12,7 +12,7 @@ Android client for **Nexus · 13th Chamber** (Kotlin). Sourced from Google AI St
 | Hub (twin) | https://nexus-hub-three-ruby.vercel.app/ |
 | QAI2 (Modal / Ollama) | `https://mastercyril--qai-service-ollamamultiserver-serve.modal.run` |
 | Model | `josephdougherty483/qai2` |
-| Relay | https://nexus-relay.puter.work · channel `global` |
+| Relay | https://nexusxo.puter.site | · channel `global` |
 | Site | https://www.13thchamberllc.com |
 
 QAI2 is hosted on **rented Modal GPUs**, not an owned on-prem datacenter.
