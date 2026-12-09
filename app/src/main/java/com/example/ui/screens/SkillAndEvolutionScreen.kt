@@ -611,7 +611,7 @@ fun SkillAndEvolutionScreen(viewModel: MainViewModel) {
     // Add MCP Server Link Dialog
     if (showAddServerDialog) {
         var linkName by remember { mutableStateOf("Nexus") }
-        var linkUrl by remember { mutableStateOf("https://quantumnexus-josephdougherty483-7465s-projects.vercel.app/api/mcp/sse") }
+        var linkUrl by remember { mutableStateOf("https://nexus-platform-nexus-1b3b.vercel.app/api/mcp/sse") }
         var linkTransport by remember { mutableStateOf("HTTP / SSE") }
         var linkBearer by remember { mutableStateOf("") }
 

@@ -74,5 +74,5 @@ The on-device companion uses a different gate in `app/src/main/java/com/example/
 
 ## Live deployments
 
-- Production: https://quantumnexus-josephdougherty483-7465s-projects.vercel.app/
+- Production: https://nexus-platform-nexus-1b3b.vercel.app/
 - Twin: https://nexus-hub-three-ruby.vercel.app/
