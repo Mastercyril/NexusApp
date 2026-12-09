@@ -8,7 +8,7 @@ Android client for **Nexus · 13th Chamber** (Kotlin). Sourced from Google AI St
 
 | Piece | URL / value |
 |-------|-------------|
-| Hub (production) | https://quantumnexus-josephdougherty483-7465s-projects.vercel.app/ |
+| Hub (production) | https://nexus-platform-nexus-1b3b.vercel.app/ |
 | Hub (twin) | https://nexus-hub-three-ruby.vercel.app/ |
 | QAI2 (Modal / Ollama) | `https://mastercyril--qai-service-ollamamultiserver-serve.modal.run` |
 | Model | `josephdougherty483/qai2` |

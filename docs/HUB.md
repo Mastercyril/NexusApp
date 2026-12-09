@@ -10,7 +10,7 @@ This Android repo does not build that site. It links the live deploys and keeps 
 
 | Deploy | URL |
 |--------|-----|
-| Quantum Nexus project | https://quantumnexus-josephdougherty483-7465s-projects.vercel.app/ |
+| Quantum Nexus project | https://nexus-platform-nexus-1b3b.vercel.app/ |
 | Twin hub deploy | https://nexus-hub-three-ruby.vercel.app/ |
 
 Both are the same kind of static hub (clean URLs, no server runtime). `docs/hub-snapshot/vercel.json` sets `cleanUrls` and baseline security headers (`X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`).

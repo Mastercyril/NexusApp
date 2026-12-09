@@ -7,9 +7,9 @@ import com.example.mcp.McpServerLink
  * enters it in Settings and it is kept in encrypted preferences.
  */
 object NexusConfig {
-    const val BASE_URL = "https://quantumnexus-josephdougherty483-7465s-projects.vercel.app/"
-    const val HOST = "quantumnexus-josephdougherty483-7465s-projects.vercel.app"
-    const val SSE_URL = "https://quantumnexus-josephdougherty483-7465s-projects.vercel.app/api/mcp/sse"
+    const val BASE_URL = "https://nexus-platform-nexus-1b3b.vercel.app/"
+    const val HOST = "nexus-platform-nexus-1b3b.vercel.app"
+    const val SSE_URL = "https://nexus-platform-nexus-1b3b.vercel.app/api/mcp/sse"
     const val SERVER_ID = "nexus"
     const val SERVER_NAME = "Nexus"
     const val CLIENT_VERSION = "1.2"
