@@ -70,7 +70,7 @@ class UserMemoryAndProprietaryStackTest {
             displayName = "Dr. Marcus Bio",
             roleOrTitle = "VQE Specialist",
             avatarColorHex = "#39FF14",
-            preferredBackend = "Google Willow (105Q)"
+            preferredBackend = "Willow-class (105Q)"
         )
         repository.switchActiveUser(newUser.userId)
 

@@ -128,7 +128,7 @@ class UserMemoryRepository(
                 displayName = "Dr. Alice V.",
                 roleOrTitle = "Quantum Biomolecular Lead",
                 avatarColorHex = "#39FF14",
-                preferredBackend = "Google Willow (105Q)",
+                preferredBackend = "Willow-class (105Q)",
                 bioNotes = "Specializes in VQE molecular Hamiltonian ground state and DNA proton tunneling simulations.",
                 isActive = false
             )

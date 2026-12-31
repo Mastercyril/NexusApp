@@ -595,7 +595,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val link = McpServerLink(
             serverName = name,
             endpointUrl = url.trim(),
-            transportType = transport.ifBlank { "HTTP / SSE" },
+            transportType = transport.ifBlank { "JSON-RPC / HTTP" },
             isConnected = false,
             discoveredToolsCount = 0,
             bearerToken = trimmedBearer
@@ -729,7 +729,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             McpChatMessage(
                 sender = MessageSender.QAI_FOUNDATION_AI,
                 text = "⚡ 13th Chamber LLC QAI2 v18 Foundation Model initialized.\n" +
-                        "Autonomous MCP Chat host online. I am equipped to construct quantum circuits, execute state vector simulations, analyze hardware telemetry across IBM Quantum & Google Willow, transpile to Qiskit/OpenQASM, and calculate quantum algorithms for biology and financial markets.\n\n" +
+                        "Autonomous MCP Chat host online. I am equipped to construct quantum circuits, execute state vector simulations, analyze hardware telemetry across 13th Chamber quantum hardware, transpile to Qiskit/OpenQASM, and calculate quantum algorithms for biology and financial markets.\n\n" +
                         "Try asking: 'Build a Bell state circuit', 'Run VQE on H2 molecule', or 'Optimize stock portfolio with QAOA'.",
                 sRouteWinner = "NEXUS",
                 qasScore = 0.908

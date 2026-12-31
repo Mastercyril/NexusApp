@@ -3,12 +3,25 @@ package com.example
 import com.example.mcp.redactSecrets
 import com.example.mcp.remoteToolLocalName
 import com.example.mcp.resolveMcpPostUrl
+import com.example.mcp.resolveMcpRpcUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class McpTransportTest {
+    @Test
+    fun ssePathRewritesToJsonRpcPost() {
+        assertEquals(
+            "https://nexus-platform-nexus-1b3b.vercel.app/api/mcp",
+            resolveMcpRpcUrl("https://nexus-platform-nexus-1b3b.vercel.app/api/mcp/sse")
+        )
+        assertEquals(
+            "https://example.com/api/mcp",
+            resolveMcpRpcUrl("https://example.com/api/mcp")
+        )
+    }
+
     @Test
     fun relativeEndpointKeepsQueryKeyAndRedactsIt() {
         val post = resolveMcpPostUrl(

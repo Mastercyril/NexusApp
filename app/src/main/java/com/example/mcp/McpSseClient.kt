@@ -1,22 +1,16 @@
 package com.example.mcp
 
 import com.example.nexus.NexusConfig
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.Response
-import okhttp3.sse.EventSource
-import okhttp3.sse.EventSourceListener
-import okhttp3.sse.EventSources
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -26,19 +20,15 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Legacy MCP HTTP+SSE client (protocol version 2024-11-05).
+ * MCP JSON-RPC 2.0 client over HTTP POST.
  *
- * Opens the SSE URL with OkHttp's EventSource, reads the `endpoint` event,
- * then POSTs JSON-RPC to that endpoint: initialize, notifications/initialized,
- * tools/list, and tools/call. Reconnects when the server closes the stream.
+ * Talks to a Streamable HTTP / JSON-RPC endpoint such as `/api/mcp`:
+ * initialize, notifications/initialized, tools/list, and tools/call.
+ * Reconnects when a request fails so the Skills & MCP panel can recover.
  */
 class McpSseClient(
     private val scope: CoroutineScope,
-    private val httpClient: OkHttpClient = defaultClient(),
-    private val postClient: OkHttpClient = httpClient.newBuilder()
-        .readTimeout(30, TimeUnit.SECONDS)
-        .callTimeout(40, TimeUnit.SECONDS)
-        .build()
+    private val httpClient: OkHttpClient = defaultClient()
 ) {
     data class DiscoveredTool(val name: String, val description: String, val schema: String)
 
@@ -73,68 +63,15 @@ class McpSseClient(
         private val stopped = AtomicBoolean(false)
         private val generation = AtomicInteger(0)
         private val nextId = AtomicInteger(0)
-        private val pending = ConcurrentHashMap<String, CompletableDeferred<JSONObject>>()
-        @Volatile private var eventSource: EventSource? = null
         @Volatile private var postUrl: String? = null
         @Volatile private var ready = false
-        @Volatile private var endpointReady = CompletableDeferred<Unit>()
         @Volatile private var reconnectJob: Job? = null
         private var failures = 0
 
         fun open() {
             val gen = generation.incrementAndGet()
-            eventSource?.cancel()
-            pending.values.forEach { if (!it.isCompleted) it.cancel() }
-            pending.clear()
-            postUrl = null
+            postUrl = resolveMcpRpcUrl(link.endpointUrl)
             ready = false
-            endpointReady = CompletableDeferred()
-
-            val request = Request.Builder()
-                .url(link.endpointUrl)
-                .header("Accept", "text/event-stream")
-                .header("Cache-Control", "no-cache")
-                .apply { applyMcpAuth(this, link.endpointUrl, link.bearerToken) }
-                .build()
-
-            val listener = object : EventSourceListener() {
-                override fun onEvent(eventSource: EventSource, id: String?, type: String?, data: String) {
-                    if (stopped.get() || gen != generation.get()) return
-                    val event = type ?: "message"
-                    if (event == "endpoint") {
-                        postUrl = resolveMcpPostUrl(link.endpointUrl, data)
-                        if (!endpointReady.isCompleted) endpointReady.complete(Unit)
-                        return
-                    }
-                    val json = runCatching { JSONObject(data) }.getOrNull() ?: return
-                    val key = jsonRpcId(json) ?: return
-                    pending.remove(key)?.complete(json)
-                    callbacks.onLog(
-                        MessageDirection.INCOMING_REQUEST,
-                        json.optString("method").ifBlank { "message" },
-                        redactSecrets(data).take(500)
-                    )
-                }
-
-                override fun onClosed(eventSource: EventSource) {
-                    if (stopped.get() || gen != generation.get()) return
-                    ready = false
-                    scheduleReconnect(clean = true)
-                }
-
-                override fun onFailure(eventSource: EventSource, t: Throwable?, response: Response?) {
-                    if (stopped.get() || gen != generation.get()) return
-                    ready = false
-                    val message = when (response?.code) {
-                        401 -> "Unauthorized. Check the Nexus key in Settings."
-                        null -> "Connection lost"
-                        else -> "Connection failed (${response.code})"
-                    }
-                    callbacks.onStatus(link.id, false, 0, message)
-                    scheduleReconnect(clean = false)
-                }
-            }
-            eventSource = EventSources.createFactory(httpClient).newEventSource(request, listener)
             scope.launch { handshake(gen) }
         }
 
@@ -142,9 +79,6 @@ class McpSseClient(
             stopped.set(true)
             generation.incrementAndGet()
             reconnectJob?.cancel()
-            eventSource?.cancel()
-            pending.values.forEach { if (!it.isCompleted) it.cancel() }
-            pending.clear()
             ready = false
         }
 
@@ -173,26 +107,36 @@ class McpSseClient(
 
         private suspend fun handshake(gen: Int) {
             try {
-                withTimeout(20_000) { endpointReady.await() }
                 if (stopped.get() || gen != generation.get()) return
                 val init = rpc("initialize", initializeParams(), notify = false)
                 val result = init?.optJSONObject("result")
                 val error = init?.optJSONObject("error")
-                if (result == null) {
-                    val message = error?.optString("message")?.take(160)?.ifBlank { null } ?: "initialize failed"
+                if (result == null && error != null) {
+                    val message = error.optString("message").take(160).ifBlank { "initialize failed" }
                     callbacks.onStatus(link.id, false, 0, message)
+                    scheduleReconnect(clean = false)
                     return
                 }
-                rpc("notifications/initialized", JSONObject(), notify = true)
+                runCatching { rpc("notifications/initialized", JSONObject(), notify = true) }
                 val tools = listAllTools()
                 if (stopped.get() || gen != generation.get()) return
+                if (tools.isEmpty() && result == null) {
+                    callbacks.onStatus(link.id, false, 0, "MCP handshake failed")
+                    scheduleReconnect(clean = false)
+                    return
+                }
                 ready = true
                 failures = 0
                 callbacks.onTools(link.id, tools)
                 callbacks.onStatus(link.id, true, tools.size, null)
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 if (!stopped.get() && gen == generation.get()) {
-                    callbacks.onStatus(link.id, false, 0, "MCP handshake failed")
+                    val message = when {
+                        e.message?.contains("401") == true -> "Unauthorized. Check the Nexus key in Settings."
+                        e.message?.contains("403") == true -> "Unauthorized. Check the Nexus key in Settings."
+                        else -> e.message?.take(160)?.ifBlank { null } ?: "MCP handshake failed"
+                    }
+                    callbacks.onStatus(link.id, false, 0, message)
                     scheduleReconnect(clean = false)
                 }
             }
@@ -224,19 +168,15 @@ class McpSseClient(
                 method,
                 redactSecrets(payload.toString()).take(500)
             )
-            val deferred = if (id != null) CompletableDeferred<JSONObject>() else null
-            if (id != null && deferred != null) pending[id.toString()] = deferred
             val direct = withContext(Dispatchers.IO) { postJson(payload) }
-            if (direct != null && id != null && (direct.has("result") || direct.has("error") || direct.has("id"))) {
-                pending.remove(id.toString())
-                return direct
+            if (direct != null) {
+                callbacks.onLog(
+                    MessageDirection.INCOMING_REQUEST,
+                    method,
+                    redactSecrets(direct.toString()).take(500)
+                )
             }
-            if (deferred == null) return direct
-            return try {
-                withTimeout(30_000) { deferred.await() }
-            } finally {
-                pending.remove(id.toString())
-            }
+            return direct
         }
 
         private fun postJson(payload: JSONObject): JSONObject? {
@@ -244,12 +184,15 @@ class McpSseClient(
             val request = Request.Builder()
                 .url(url)
                 .post(payload.toString().toRequestBody(JSON_MEDIA))
-                .header("Accept", "application/json, text/event-stream")
+                .header("Accept", "application/json")
                 .header("Content-Type", "application/json")
-                .apply { applyMcpAuth(this, link.endpointUrl, link.bearerToken) }
+                .apply { applyMcpAuth(this, url, link.bearerToken) }
                 .build()
-            postClient.newCall(request).execute().use { response ->
+            httpClient.newCall(request).execute().use { response ->
                 val text = response.body?.string().orEmpty()
+                if (response.code == 401 || response.code == 403) {
+                    throw IOException("MCP POST ${response.code}")
+                }
                 if (text.isBlank()) {
                     if (!response.isSuccessful) throw IOException("MCP POST ${response.code}")
                     return null
@@ -283,9 +226,9 @@ class McpSseClient(
 
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(0, TimeUnit.MILLISECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
-            .callTimeout(0, TimeUnit.MILLISECONDS)
+            .callTimeout(40, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .build()
 
@@ -341,15 +284,6 @@ class McpSseClient(
                 if (parts.isNotEmpty()) return parts.joinToString("\n").take(4000)
             }
             return result.toString().take(4000)
-        }
-
-        private fun jsonRpcId(json: JSONObject): String? {
-            if (!json.has("id") || json.isNull("id")) return null
-            val raw = json.get("id")
-            return when (raw) {
-                is Number -> raw.toLong().toString()
-                else -> raw.toString()
-            }
         }
 
         private fun parseRpcBody(text: String): JSONObject? {

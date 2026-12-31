@@ -45,7 +45,7 @@ object Transpiler {
         val actualQubits = resolveQubits(gates, numQubits)
         val sb = StringBuilder()
         sb.append("# 13th Chamber LLC — QAI2 v18 Quantum System\n")
-        sb.append("# Real Hardware Deployment Script (IBM Quantum Cloud / Qiskit Runtime)\n")
+        sb.append("# Real Hardware Deployment Script (13th Chamber quantum hardware / Qiskit Runtime)\n")
         sb.append("from qiskit import QuantumCircuit, transpile\n")
         sb.append("from qiskit_ibm_runtime import QiskitRuntimeService, Session, SamplerV2\n")
         sb.append("from qiskit_ibm_runtime.options import Options\n\n")
@@ -84,7 +84,7 @@ object Transpiler {
     fun toCirqGoogleWillow(gates: List<AppliedGate>, numQubits: Int): String {
         val actualQubits = resolveQubits(gates, numQubits)
         val sb = StringBuilder()
-        sb.append("# Google Quantum AI (Cirq) / Google Willow QPU Architecture\n")
+        sb.append("# Cirq / Willow-class QPU Architecture\n")
         sb.append("import cirq\n\n")
         sb.append("qubits = [cirq.GridQubit(i, 0) for i in range($actualQubits)]\n")
         sb.append("circuit = cirq.Circuit()\n\n")
@@ -107,7 +107,7 @@ object Transpiler {
                 GateType.MEASURE -> sb.append("circuit.append(cirq.measure(qubits[${g.targetQubit}], key='m${g.targetQubit}'))\n")
             }
         }
-        sb.append("\nprint('Google Willow Cirq Circuit:')\nprint(circuit)\n")
+        sb.append("\nprint('Willow-class Cirq Circuit:')\nprint(circuit)\n")
         return sb.toString()
     }
 

@@ -119,12 +119,12 @@ fun McpInspectorScreen(viewModel: MainViewModel) {
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    Text("Gemini API Key (Optional Cloud Enhancement):", fontSize = 11.sp, color = TextMuted)
+                    Text("Nexus Model Key (Optional Cloud Enhancement):", fontSize = 11.sp, color = TextMuted)
                     Spacer(modifier = Modifier.height(4.dp))
                     OutlinedTextField(
                         value = geminiKeyInput,
                         onValueChange = { geminiKeyInput = it },
-                        placeholder = { Text("Optional Gemini API Key (Secrets Panel)", fontSize = 11.sp, color = TextDim) },
+                        placeholder = { Text("Optional Nexus Model Key (Secrets Panel)", fontSize = 11.sp, color = TextDim) },
                         modifier = Modifier.fillMaxWidth().testTag("input_gemini_key"),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = QuantumIndigo,
