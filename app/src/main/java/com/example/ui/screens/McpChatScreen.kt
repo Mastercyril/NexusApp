@@ -122,7 +122,7 @@ fun McpChatScreen(viewModel: MainViewModel) {
                 )
                 Text(
                     text = if (nexusBrain) {
-                        "Nexus brain on · falls back to local or Gemini"
+                        "Nexus brain on · falls back to the local 13th Chamber path"
                     } else {
                         "QSAM · ESCORT · SCORE · ARQQ · QEL · QTOKENS · QLINK"
                     },
