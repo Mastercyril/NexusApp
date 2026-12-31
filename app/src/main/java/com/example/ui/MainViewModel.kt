@@ -685,8 +685,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun askNexusBrain(userId: String): String? {
         if (!_nexusBrainEnabled.value) return null
+        // The live Nexus chat endpoint is public, so no key is required here.
+        // A saved key is still sent when present. Memory sync keeps requiring a key.
         val key = _nexusKey.value.trim()
-        if (key.isBlank()) return null
         if (!isOnline()) return null
         val messages = JSONArray()
         for (message in _chatMessages.value.takeLast(20)) {

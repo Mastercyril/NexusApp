@@ -19,7 +19,12 @@ class NexusCredentialStore(context: Context) {
         prefs?.edit()?.putString(KEY_API, value.trim())?.apply()
     }
 
-    fun isBrainEnabled(): Boolean = prefs?.getBoolean(KEY_BRAIN, false) ?: false
+    /**
+     * The Nexus brain is on unless the user turns it off, so chat goes to the
+     * live Nexus backend by default. If encrypted storage cannot be opened the
+     * brain still stays on, because the live chat endpoint needs no key.
+     */
+    fun isBrainEnabled(): Boolean = prefs?.getBoolean(KEY_BRAIN, true) ?: true
 
     fun setBrainEnabled(enabled: Boolean) {
         prefs?.edit()?.putBoolean(KEY_BRAIN, enabled)?.apply()

@@ -166,7 +166,7 @@ fun McpInspectorScreen(viewModel: MainViewModel) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Nexus brain", fontSize = 12.sp, color = TextPrimary, fontWeight = FontWeight.Bold)
                             Text(
-                                text = "Chat uses POST /api/chat. Offline or errors fall back to the local or Gemini path.",
+                                text = "Chat uses the live Nexus brain (POST /api/chat). Offline or errors fall back to the local 13th Chamber path.",
                                 fontSize = 10.sp,
                                 color = TextMuted
                             )
