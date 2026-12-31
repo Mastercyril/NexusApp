@@ -243,7 +243,7 @@ fun CyrilLinkScreen(viewModel: MainViewModel) {
                                     "speak   Local TextToSpeech Engine (0.95 pitch, 1.02x rate)\n" +
                                     "route   QAI2 v18 S-Route (NEXUS…OPUS amplitudes)\n" +
                                     "score   R18 Release Gate: ${String.format("%.3f", sroute.r18Score)} [${sroute.gateDecision}]\n" +
-                                    "ibm     IBM Quantum Cloud / Willow direct API link",
+                                    "qlink   13th Chamber quantum hardware direct API link",
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
                             color = TextPrimary,

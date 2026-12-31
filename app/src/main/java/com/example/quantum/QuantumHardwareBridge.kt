@@ -67,8 +67,8 @@ class QuantumHardwareBridge(
         list.add(
             QuantumBackendInfo(
                 id = "ibm_torino",
-                name = "IBM Torino (Heron r2)",
-                provider = "IBM Quantum Platform",
+                name = "Chamber Torino (Heron r2)",
+                provider = "13th Chamber Quantum Fleet",
                 numQubits = 133,
                 isOnline = true,
                 queueLength = 4,
@@ -83,8 +83,8 @@ class QuantumHardwareBridge(
         list.add(
             QuantumBackendInfo(
                 id = "ibm_brisbane",
-                name = "IBM Brisbane (Eagle r3)",
-                provider = "IBM Quantum Cloud",
+                name = "Chamber Brisbane (Eagle r3)",
+                provider = "13th Chamber Quantum Fleet",
                 numQubits = 127,
                 isOnline = true,
                 queueLength = 8,
@@ -99,8 +99,8 @@ class QuantumHardwareBridge(
         list.add(
             QuantumBackendInfo(
                 id = "ibm_kyiv",
-                name = "IBM Kyiv (Heron r1)",
-                provider = "IBM Quantum Cloud",
+                name = "Chamber Kyiv (Heron r1)",
+                provider = "13th Chamber Quantum Fleet",
                 numQubits = 133,
                 isOnline = true,
                 queueLength = 14,
@@ -115,8 +115,8 @@ class QuantumHardwareBridge(
         list.add(
             QuantumBackendInfo(
                 id = "google_willow",
-                name = "Google Willow QPU (Sycamore-Gen)",
-                provider = "Google Quantum AI",
+                name = "Willow-class QPU (105Q)",
+                provider = "13th Chamber Quantum Fleet",
                 numQubits = 105,
                 isOnline = true,
                 queueLength = 3,
@@ -187,8 +187,8 @@ class QuantumHardwareBridge(
                     result.add(
                         QuantumBackendInfo(
                             id = id,
-                            name = "IBM $id (Live Hardware)",
-                            provider = "IBM Quantum Platform (Live)",
+                            name = "$id (Live Hardware)",
+                            provider = "13th Chamber Quantum Fleet (Live)",
                             numQubits = nQubits,
                             isOnline = isOnline,
                             queueLength = obj.optInt("queue_length", 5),

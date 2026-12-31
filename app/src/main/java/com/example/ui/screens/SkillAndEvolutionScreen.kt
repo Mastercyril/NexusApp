@@ -611,8 +611,8 @@ fun SkillAndEvolutionScreen(viewModel: MainViewModel) {
     // Add MCP Server Link Dialog
     if (showAddServerDialog) {
         var linkName by remember { mutableStateOf("Nexus") }
-        var linkUrl by remember { mutableStateOf("https://nexus-platform-nexus-1b3b.vercel.app/api/mcp/sse") }
-        var linkTransport by remember { mutableStateOf("HTTP / SSE") }
+        var linkUrl by remember { mutableStateOf("https://nexus-platform-nexus-1b3b.vercel.app/api/mcp") }
+        var linkTransport by remember { mutableStateOf("JSON-RPC / HTTP") }
         var linkBearer by remember { mutableStateOf("") }
 
         AlertDialog(
@@ -636,7 +636,7 @@ fun SkillAndEvolutionScreen(viewModel: MainViewModel) {
                     OutlinedTextField(
                         value = linkTransport,
                         onValueChange = { linkTransport = it },
-                        label = { Text("Transport (HTTP / SSE)", fontSize = 11.sp) },
+                        label = { Text("Transport (JSON-RPC / HTTP)", fontSize = 11.sp) },
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(

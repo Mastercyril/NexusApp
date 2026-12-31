@@ -299,17 +299,17 @@ class ChamberFoundationAI(
                 }
 
                 if (p.contains("qlink") || p.contains("ibm") || p.contains("willow") || p.contains("proprietary") || p.contains("operation")) {
-                    sb.append("• **Q-Link & Hardware Bridge**: Live REST/WebSocket links to Google Willow (105Q), IBM Quantum Cloud (Brisbane 127Q / Heron 133Q), and local Cyril Link audio telemetry.\n\n")
+                    sb.append("• **Q-Link & Hardware Bridge**: Live REST/WebSocket links to Willow-class (105Q), 13th Chamber quantum hardware (Brisbane 127Q / Heron 133Q), and local Cyril Link audio telemetry.\n\n")
                 }
 
                 sb.append("💡 *Note*: If you have additional proprietary Python routines, custom gate matrices, or zip archives, you can upload them anytime via the **Skills & Evolution tab** (Upload RAG). The system will automatically ingest and adapt them into its foundation memory!")
             }
             p.contains("who are you") || p.contains("about") -> {
                 sb.append("I am the **13th Chamber LLC QAI2 v18 Foundation AI**, an autonomous neural-inspired quantum communication system.\n\n")
-                sb.append("• **Local Autonomous Kernel**: Completely independent of Ollama or Puter, running deterministic S-Route superposition and SCORE release gates.\n")
+                sb.append("• **Local Autonomous Kernel**: Completely independent of external model hosts, running deterministic S-Route superposition and SCORE release gates.\n")
                 sb.append("• **Proprietary Stack**: Built-in support for QSAM, ESCORT, SCORE, ARQQ, QEL, Q-Tokens, and Q-Link.\n")
                 sb.append("• **Long-Term Memory**: Stores personalized user preferences, historical experiments, and research notes.\n")
-                sb.append("• **Hardware Bridge**: Link directly to IBM Quantum Cloud and Google Willow telemetry.\n\n")
+                sb.append("• **Hardware Bridge**: Link directly to 13th Chamber quantum hardware telemetry.\n\n")
                 sb.append("What would you like to explore or simulate today?")
             }
             p.contains("bell state") || p.contains("entangle") -> {
@@ -360,8 +360,8 @@ class ChamberFoundationAI(
             }
             p.contains("ibm") || p.contains("willow") || p.contains("hardware") || p.contains("telemetry") -> {
                 sb.append("Quantum Hardware Ecosystem & Calibration Telemetry:\n\n")
-                sb.append("• **IBM Quantum Cloud**: Superconducting transmon qubits (Eagle 127Q, Heron 133Q) with cross-resonance two-qubit CX gates.\n")
-                sb.append("• **Google Willow QPU**: Sycamore architecture achieving exponential quantum error reduction with surface code scaling.\n")
+                sb.append("• **13th Chamber Quantum Fleet**: Superconducting transmon qubits (Eagle 127Q, Heron 133Q) with cross-resonance two-qubit CX gates.\n")
+                sb.append("• **Willow-class QPU**: Surface-code architecture achieving exponential quantum error reduction with surface code scaling.\n")
                 sb.append("• **Readout Mitigation**: Inverse error assignment matrices A⁻¹ restore corrupted probability vectors: p_mitigated = A⁻¹ p_raw.\n")
                 sb.append("• **Decoherence Times**: Monitored relaxation T₁ and dephasing T₂ determine maximum circuit depth.")
             }
@@ -443,8 +443,8 @@ class ChamberFoundationAI(
             - ARQQ: Adaptive Resonant Quantum Qubits & microwave pulse tuning
             - QEL: Quantum Entanglement Language
             - QTOKENS: Analog theta-hash token coordinates
-            - QLINK: Quantum hardware interconnect to IBM Quantum Cloud and Google Willow.
-            Never reference Ollama or Puter. Highlight 13th Chamber proprietary full stack.
+            - QLINK: Quantum hardware interconnect to 13th Chamber quantum hardware.
+            Never reference third-party model hosts. Highlight 13th Chamber proprietary full stack.
             Current S-Route winner is ${sroute.winner.name} (QAS=${String.format("%.3f", sroute.qas)}, R18=${String.format("%.3f", sroute.r18Score)}).
             $skillsContext
             $memoryContext

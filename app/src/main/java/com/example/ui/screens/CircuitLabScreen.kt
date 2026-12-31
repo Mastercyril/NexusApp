@@ -595,7 +595,7 @@ fun CircuitLabScreen(viewModel: MainViewModel) {
                     ) {
                         Tab(selected = transpilerTab == 0, onClick = { transpilerTab = 0 }, text = { Text("OpenQASM", fontSize = 10.sp) })
                         Tab(selected = transpilerTab == 1, onClick = { transpilerTab = 1 }, text = { Text("Qiskit (Py)", fontSize = 10.sp) })
-                        Tab(selected = transpilerTab == 2, onClick = { transpilerTab = 2 }, text = { Text("Google Willow", fontSize = 10.sp) })
+                        Tab(selected = transpilerTab == 2, onClick = { transpilerTab = 2 }, text = { Text("Willow-class", fontSize = 10.sp) })
                         Tab(selected = transpilerTab == 3, onClick = { transpilerTab = 3 }, text = { Text("QSAM 1.0", fontSize = 10.sp) })
                         Tab(selected = transpilerTab == 4, onClick = { transpilerTab = 4 }, text = { Text("Q-Token", fontSize = 10.sp) })
                     }

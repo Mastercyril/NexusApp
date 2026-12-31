@@ -5,7 +5,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 
 /**
- * Pure helpers for the legacy MCP HTTP+SSE transport (protocol 2024-11-05).
+ * Pure helpers for the MCP JSON-RPC 2.0 HTTP transport.
  * Secrets are redacted before anything is logged or shown.
  */
 internal fun redactSecrets(text: String): String {
@@ -13,6 +13,23 @@ internal fun redactSecrets(text: String): String {
         .replace(Regex("([?&]key=)[^&\\s\"']+"), "$1***")
         .replace(Regex("(Bearer\\s+)\\S+"), "$1***")
         .replace(Regex("(x-nexus-key\"?\\s*[:=]\\s*\"?)[^\"\\s,}]+", RegexOption.IGNORE_CASE), "$1***")
+}
+
+/**
+ * Maps legacy SSE URLs onto the JSON-RPC POST path.
+ * `/api/mcp/sse` becomes `/api/mcp`; other URLs are unchanged.
+ */
+internal fun resolveMcpRpcUrl(endpointUrl: String): String {
+    val raw = endpointUrl.trim()
+    val parsed = raw.toHttpUrlOrNull() ?: return raw
+    val path = parsed.encodedPath.trimEnd('/')
+    val rewritten = when {
+        path.endsWith("/api/mcp/sse") -> path.removeSuffix("/sse")
+        path.endsWith("/mcp/sse") -> path.removeSuffix("/sse")
+        else -> path
+    }
+    if (rewritten == path) return raw
+    return parsed.newBuilder().encodedPath(rewritten.ifBlank { "/" }).build().toString()
 }
 
 internal fun resolveMcpPostUrl(sseUrl: String, endpointEvent: String): String {

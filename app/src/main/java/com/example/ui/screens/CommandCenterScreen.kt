@@ -142,7 +142,7 @@ fun CommandCenterScreen(
                     )
 
                     Text(
-                        text = "13th Chamber LLC autonomous foundation AI model & MCP quantum communication hub. Direct links to IBM Quantum Cloud, Google Willow, and tensor matrix simulators without external proxies.",
+                        text = "13th Chamber LLC autonomous foundation AI model & MCP quantum communication hub. Direct links to 13th Chamber quantum hardware and tensor matrix simulators without external proxies.",
                         fontSize = 13.sp,
                         color = TextMuted,
                         lineHeight = 18.sp

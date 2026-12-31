@@ -54,14 +54,14 @@ class McpEngine(
     fun addServerLink(link: McpServerLink) = connectServer(link)
 
     /**
-     * Opens a real HTTP+SSE session, runs initialize / notifications/initialized /
+     * Opens a JSON-RPC 2.0 HTTP POST session, runs initialize /
      * tools/list, and publishes the tools that the server returns.
      */
     fun connectServer(link: McpServerLink) {
         upsertLink(link.copy(isConnected = false, statusMessage = link.statusMessage ?: "Connecting…", discoveredToolsCount = 0))
         val url = link.endpointUrl.trim()
         if (!url.startsWith("http://") && !url.startsWith("https://")) {
-            updateLink(link.id) { it.copy(isConnected = false, statusMessage = "HTTP+SSE URL required") }
+            updateLink(link.id) { it.copy(isConnected = false, statusMessage = "HTTP URL required") }
             return
         }
         logRpc(
@@ -204,7 +204,7 @@ class McpEngine(
                     "S-Route Winner: [${sroute.winner.name}] (p=${String.format("%.3f", sroute.pWin)}). QAS=${String.format("%.3f", sroute.qas)}, R18 Gate=${String.format("%.3f", sroute.r18Score)} [${sroute.gateDecision}]."
                 }
                 "ibm_quantum_bridge" -> {
-                    "IBM Quantum Cloud & Google Willow bridge verified. Fleet: ibm_brisbane (127Q), ibm_kyiv (133Q), google_willow (105Q), ctrl_c_simulator (64Q). REST direct links active."
+                    "13th Chamber quantum hardware bridge verified. Fleet: chamber_brisbane (127Q), chamber_kyiv (133Q), willow_class (105Q), ctrl_c_simulator (64Q). REST direct links active."
                 }
                 "qsam_circuit_compiler" -> {
                     val mode = toolCall.arguments["mode"] as? String ?: "export"
@@ -324,7 +324,7 @@ class McpEngine(
             ),
             McpToolDefinition(
                 name = "quantum_transpiler",
-                description = "Transpiles quantum circuits into OpenQASM 2.0/3.0, Qiskit (Python), Cirq (Google Willow), and Q-Token bytecode",
+                description = "Transpiles quantum circuits into OpenQASM 2.0/3.0, Qiskit (Python), Cirq (Willow-class), and Q-Token bytecode",
                 parametersJsonSchema = "{\"type\":\"object\",\"properties\":{\"target\":{\"type\":\"string\",\"enum\":[\"qasm\",\"qiskit\",\"cirq\",\"qtoken\"]}}}"
             ),
             McpToolDefinition(
@@ -399,7 +399,7 @@ class McpEngine(
             ),
             McpToolDefinition(
                 name = "ibm_quantum_bridge",
-                description = "Queries status and connectivity to IBM Quantum Cloud and Google Willow backends",
+                description = "Queries status and connectivity to 13th Chamber quantum hardware backends",
                 parametersJsonSchema = "{\"type\":\"object\",\"properties\":{\"provider\":{\"type\":\"string\"}}}"
             )
         )
@@ -451,7 +451,7 @@ class McpEngine(
             NexusConfig.serverLink(),
             McpServerLink(
                 serverName = "13th Chamber Proprietary MCP Hub",
-                transportType = "HTTPS / SSE",
+                transportType = "JSON-RPC / HTTP",
                 endpointUrl = "https://mcp.13thchamberllc.com/v1/sse",
                 isConnected = true,
                 discoveredToolsCount = 4

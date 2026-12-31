@@ -85,7 +85,7 @@ data class McpSkill(
 data class McpServerLink(
     val id: String = java.util.UUID.randomUUID().toString(),
     val serverName: String,
-    val transportType: String = "HTTP / SSE",
+    val transportType: String = "JSON-RPC / HTTP",
     val endpointUrl: String,
     val isConnected: Boolean = true,
     val discoveredToolsCount: Int = 3,
